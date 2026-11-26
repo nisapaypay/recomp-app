@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WalkForm } from "@/components/walking/walk-form";
 import { WalkList } from "@/components/walking/walk-list";
+import { WalkingGuide } from "@/components/walking/walking-guide";
 import { WeekWalks } from "@/components/walking/week-walks";
 import { addDays, isIsoDate, mondayOf, programWeekFor, type IsoDate } from "@/lib/program/calendar";
 import { cn } from "@/lib/utils/cn";
@@ -77,6 +78,7 @@ async function WalkingContent({ searchParams }: { searchParams: PageProps<"/walk
       </Card>
 
       <div className="space-y-6">
+        <WalkingGuide />
         {week ? (
           <Card padding="lg">
             <CardHeader

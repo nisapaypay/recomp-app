@@ -6,6 +6,7 @@ import { activityForDate, isDayCompleted } from "@/lib/program/completion";
 import { WEEKLY_SCHEDULE, countsTowardCompletion } from "@/lib/program/schedule";
 import {
   bodyChanges,
+  cardioReport,
   reportKind,
   trainingSummary,
   walkingReport,
@@ -20,6 +21,7 @@ import { getProgramOverview } from "@/server/program/view";
 import { getMeasurements } from "@/server/progress/queries";
 import { getAdjustmentHistory } from "@/server/progression/queries";
 import { getWalkingContext, getWalks } from "@/server/walking/queries";
+import { getAerobicSessions } from "@/server/aerobic/queries";
 
 type Row = Record<string, unknown>;
 
@@ -30,12 +32,13 @@ export const getReportData = cache(async () => {
   const user = await requireUser();
   const supabase = await createSupabaseServerClient();
 
-  const [overview, measurements, walks, walkingCtx, adjustments] = await Promise.all([
+  const [overview, measurements, walks, walkingCtx, adjustments, aerobicAll] = await Promise.all([
     getProgramOverview(program),
     getMeasurements(),
     getWalks(),
     getWalkingContext(),
     getAdjustmentHistory(),
+    getAerobicSessions(),
   ]);
 
   const sessionsRes = await supabase
@@ -97,6 +100,12 @@ export const getReportData = cache(async () => {
     (w) => (w.scheduledDate ?? w.activityDate) >= program.startDate && (w.scheduledDate ?? w.activityDate) <= program.endDate,
   );
 
+  const inProgram = (d: IsoDate) => d >= program.startDate && d <= program.endDate;
+  const aerobicInProgram = aerobicAll.filter((a) => inProgram(a.scheduledDate ?? a.activityDate));
+  const aerobicDates = new Set(aerobicInProgram.filter((a) => a.scheduledDate).map((a) => a.scheduledDate as IsoDate));
+  const saturdays = Array.from({ length: 12 }, (_, i) => addDays(program.startDate, i * 7 + 5));
+  const saturdaysByWalking = saturdays.filter((d) => records.walkDates.has(d) && !aerobicDates.has(d)).length;
+
   return {
     kind: reportKind(timing.state),
     generatedOn: today,
@@ -113,6 +122,16 @@ export const getReportData = cache(async () => {
       weeksReached,
     }),
     adjustments,
+    pilates: completion.pilates,
+    cardio: cardioReport({
+      programStart: program.startDate,
+      weeksReached,
+      walks: programWalksInProgram.map((w) => ({ ...w, intensity: w.intensity })),
+      aerobic: aerobicInProgram,
+      saturdaysDone: completion.aerobic.completed,
+      saturdaysPlanned: completion.aerobic.planned,
+      saturdaysByWalking,
+    }),
     walking: walkingReport({ walks: programWalksInProgram, programWalks: walkingCtx.walks, programStart: program.startDate, weeksReached }),
     timeline: weeklyTimeline({
       programStart: program.startDate,

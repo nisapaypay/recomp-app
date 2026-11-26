@@ -189,12 +189,22 @@ export const getProgramWeek = cache(
   },
 );
 
+/**
+ * The exercise library the user browses: exercises the program still prescribes
+ * in some week. Retired exercises stay in the database (past workouts refer to
+ * them, and their detail pages still work) but are no longer listed.
+ */
 export const getExerciseLibrary = cache(async (): Promise<Exercise[]> => {
   await requireUser();
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.from("exercise_library").select(EXERCISE_COLUMNS).order("name");
-  if (error) fail("the exercise library", error);
-  return (data as unknown as Row[]).map(mapExercise);
+  const [library, used] = await Promise.all([
+    supabase.from("exercise_library").select(EXERCISE_COLUMNS).order("name"),
+    supabase.from("program_exercises").select("exercise_id"),
+  ]);
+  if (library.error) fail("the exercise library", library.error);
+  if (used.error) fail("the program exercises", used.error);
+  const inProgram = new Set((used.data as { exercise_id: string }[]).map((r) => r.exercise_id));
+  return (library.data as unknown as Row[]).map(mapExercise).filter((e) => inProgram.has(e.id));
 });
 
 export const getExerciseWithPrescriptions = cache(
@@ -226,6 +236,8 @@ export type ProgramRecords = ActivityRecords & {
   walkCount: number;
   /** Walks logged as additional (outside the schedule) in the program window. */
   additionalWalkCount: number;
+  /** Aerobic / senam sessions logged in the program window (program Saturdays + extra sessions). */
+  aerobicCount: number;
   /** sessionKey(scheduled date, activity) → performed_at of the completed session. */
   performedAt: Map<string, string>;
 };
@@ -234,7 +246,7 @@ export const getActivityRecords = cache(
   async (from: IsoDate, to: IsoDate): Promise<ProgramRecords> => {
     const user = await requireUser();
     const supabase = await createSupabaseServerClient();
-    const [sessions, walks] = await Promise.all([
+    const [sessions, walks, aerobic] = await Promise.all([
       supabase
         .from("workout_sessions")
         .select("scheduled_date,activity_type,performed_at")
@@ -247,11 +259,18 @@ export const getActivityRecords = cache(
         .select("activity_date,scheduled_date")
         .eq("user_id", user.id)
         .or(`and(scheduled_date.gte.${from},scheduled_date.lte.${to}),and(scheduled_date.is.null,activity_date.gte.${from},activity_date.lte.${to})`),
+      supabase
+        .from("aerobic_sessions")
+        .select("activity_date,scheduled_date")
+        .eq("user_id", user.id)
+        .or(`and(scheduled_date.gte.${from},scheduled_date.lte.${to}),and(scheduled_date.is.null,activity_date.gte.${from},activity_date.lte.${to})`),
     ]);
     if (sessions.error) fail("completed workouts", sessions.error);
     if (walks.error) fail("walks", walks.error);
+    if (aerobic.error) fail("aerobic sessions", aerobic.error);
     const sessionRows = sessions.data as Row[];
     const walkRows = walks.data as Row[];
+    const aerobicRows = aerobic.data as Row[];
     return {
       // Completion counts for the SCHEDULED day, whenever it was performed.
       completedSessions: new Set(
@@ -264,8 +283,11 @@ export const getActivityRecords = cache(
       ),
       // A walk completes its SCHEDULED Tuesday/Saturday (logged that day or later); additional walks never do.
       walkDates: new Set(walkRows.filter((w) => w.scheduled_date).map((w) => w.scheduled_date as IsoDate)),
+      // An aerobic / senam session completes its SCHEDULED Saturday (logged that day or later).
+      aerobicDates: new Set(aerobicRows.filter((a) => a.scheduled_date).map((a) => a.scheduled_date as IsoDate)),
       walkCount: walkRows.length,
       additionalWalkCount: walkRows.filter((w) => !w.scheduled_date).length,
+      aerobicCount: aerobicRows.length,
     };
   },
 );

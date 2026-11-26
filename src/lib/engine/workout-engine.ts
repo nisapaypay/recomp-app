@@ -54,6 +54,11 @@ export type EngineExercise = {
   /** Which tempo phase the movement starts with (squat: eccentric; curl: concentric). */
   tempoStart: TempoStart;
   restSeconds: number;
+  /**
+   * Rest before this exercise starts (after the previous exercise). Default
+   * TRANSITION_REST_MS (60 s); Mat Pilates uses a short 15 s so the flow stays continuous.
+   */
+  transitionSeconds?: number;
 };
 
 export type PhaseKind = "intro" | "prepare" | "work" | "rest" | "complete";
@@ -287,7 +292,8 @@ function nextExercise(s: EngineState, at: number, fx: EngineEffect[]) {
     s.setNumber = 1;
     s.side = firstSide(s.exercises[s.exerciseIndex].sideMode);
     // Transition rest: the next exercise is previewed while resting.
-    startRest(s, at, TRANSITION_REST_MS);
+    const lead = s.exercises[s.exerciseIndex].transitionSeconds;
+    startRest(s, at, lead === undefined ? TRANSITION_REST_MS : lead * 1000);
     fx.push({ type: "sound", cue: "transition" }, { type: "checkpoint" });
   } else {
     s.phase = "complete";

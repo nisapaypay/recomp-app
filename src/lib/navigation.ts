@@ -3,6 +3,7 @@ import {
   Dumbbell,
   FileText,
   Footprints,
+  HeartPulse,
   History,
   LayoutDashboard,
   Settings,
@@ -23,6 +24,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard", label: "Dashboard", shortLabel: "Home", icon: LayoutDashboard, inMobileTabBar: true },
   { href: "/workout", label: "Workout", shortLabel: "Workout", icon: Dumbbell, inMobileTabBar: true },
   { href: "/walking", label: "Walking", shortLabel: "Walking", icon: Footprints, inMobileTabBar: true },
+  // On phones the aerobic log is reached from the Dashboard and the Saturday page (the tab bar is full).
+  { href: "/aerobic", label: "Aerobic / Senam", shortLabel: "Aerobic", icon: HeartPulse, inMobileTabBar: false },
   { href: "/progress", label: "Progress", shortLabel: "Progress", icon: ChartLine, inMobileTabBar: true },
   { href: "/history", label: "History", shortLabel: "History", icon: History, inMobileTabBar: true },
   // On phones the report is reached from Dashboard / Progress / History (tab bar is full).

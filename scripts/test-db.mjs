@@ -122,17 +122,49 @@ async function verifyProgramAgainstSpec(db) {
         errors.push(`week ${week} day ${dow}:\n      seed ${JSON.stringify(actual)}\n      spec ${JSON.stringify(strength[dow])}`);
       }
     }
-    for (const dow of [2, 4, 6, 7]) {
+    for (const dow of [2, 6, 7]) {
       if (rows.some((r) => r.week_number === week && r.day_of_week === dow)) {
         errors.push(`week ${week} day ${dow}: has strength prescriptions`);
       }
     }
+    // Thursday = Mat Pilates + Mobility: five stages, no equipment, never adaptively changed.
+    const thursday = rows.filter((r) => r.week_number === week && r.day_of_week === 4);
+    if (thursday.length < spec.PILATES.minExercises || thursday.length > spec.PILATES.maxExercises) {
+      errors.push(`week ${week} Thursday: ${thursday.length} exercises`);
+    }
+    if (thursday[0]?.name !== spec.PILATES.first || thursday.at(-1)?.name !== spec.PILATES.last) {
+      errors.push(`week ${week} Thursday: should start with ${spec.PILATES.first} and end with ${spec.PILATES.last}`);
+    }
+    for (const name of spec.PILATES.mustInclude) {
+      if (!thursday.some((r) => r.name === name)) errors.push(`week ${week} Thursday: missing ${name}`);
+    }
   }
 
-  for (const [name, tempo] of Object.entries(spec.SPEC_TEMPOS)) {
-    const r = rows.find((x) => x.week_number === 1 && x.day_of_week === 1 && x.name === name);
-    if (!r || `${r.te}-${r.tp}-${r.tc}` !== tempo.join("-")) {
-      errors.push(`tempo ${name}: ${r ? `${r.te}-${r.tp}-${r.tc}` : "missing"}, expected ${tempo.join("-")}`);
+  // Weeks 1–3: effective tempo of every prescription (null in the spec = library default / timed hold).
+  for (const [week, days] of Object.entries(spec.PROGRAM_TEMPOS)) {
+    for (const [dow, tempos] of Object.entries(days)) {
+      const day = rows.filter((r) => r.week_number === Number(week) && r.day_of_week === Number(dow));
+      tempos.forEach((tempo, i) => {
+        const r = day[i];
+        const actual = r && r.te !== null ? `${r.te}-${r.tp}-${r.tc}` : null;
+        if (tempo !== null && actual !== tempo.join("-")) {
+          errors.push(`week ${week} day ${dow} #${i + 1} ${r?.name}: tempo ${actual}, expected ${tempo.join("-")}`);
+        }
+        if (tempo === null && r && r.measure_type === "seconds" && r.te !== null) {
+          errors.push(`week ${week} day ${dow} ${r.name}: a timed hold must not have a tempo`);
+        }
+      });
+    }
+  }
+
+  // Weeks 1–3: only bodyweight or exercises doable with ONE dumbbell.
+  const equipment = (await db.query(`
+    select pe.week_number, e.name, e.equipment
+    from public.program_exercises pe join public.exercise_library e on e.id = pe.exercise_id
+    where pe.week_number between 1 and 3`)).rows;
+  for (const r of equipment) {
+    if (r.equipment === "dumbbells" && !spec.SINGLE_DUMBBELL_EXERCISES.includes(r.name)) {
+      errors.push(`week ${r.week_number}: ${r.name} needs more than one dumbbell`);
     }
   }
 
@@ -155,18 +187,100 @@ async function verifyProgramAgainstSpec(db) {
   for (const e of library) {
     const expectedSide = spec.UNILATERAL.includes(e.name) ? "per_side" : spec.PER_DIRECTION.includes(e.name) ? "per_direction" : "none";
     if (e.side_mode !== expectedSide) errors.push(`${e.name}: side_mode ${e.side_mode}, expected ${expectedSide}`);
-    if ((e.name === "Plank") !== (e.measure_type === "seconds")) errors.push(`${e.name}: measure_type ${e.measure_type}`);
+    if (spec.TIMED.includes(e.name) !== (e.measure_type === "seconds")) errors.push(`${e.name}: measure_type ${e.measure_type}`);
     if (!e.description || e.steps === 0) errors.push(`${e.name}: missing instructions`);
     if (e.name === "Lateral Raise" && /use no weight/i.test(e.text)) errors.push("Lateral Raise: modification listed in steps");
   }
+  const pilatesLib = (await db.query(`
+    select name, equipment, difficulty, progression_step, default_rest_seconds, category from public.exercise_library
+    where name = any($1)`, [spec.PILATES_EXERCISES])).rows;
+  if (pilatesLib.length !== spec.PILATES_EXERCISES.length) errors.push(`expected ${spec.PILATES_EXERCISES.length} Pilates exercises, found ${pilatesLib.length}`);
+  for (const e of pilatesLib) {
+    if (e.equipment !== "bodyweight") errors.push(`${e.name}: Pilates must need no equipment`);
+    if (e.progression_step !== 0) errors.push(`${e.name}: Pilates progresses through control, not adaptive reps`);
+    if (e.default_rest_seconds > 30) errors.push(`${e.name}: Pilates rest should stay short`);
+  }
   const used = new Set(rows.map((r) => r.name));
-  for (const e of library) if (!used.has(e.name)) errors.push(`${e.name}: in library but unused by the program`);
+  for (const e of library) {
+    const retired = spec.RETIRED_FROM_PROGRAM.includes(e.name);
+    if (!used.has(e.name) && !retired) errors.push(`${e.name}: in library but unused by the program`);
+    if (used.has(e.name) && retired) errors.push(`${e.name}: listed as retired but still prescribed`);
+  }
 
   if (errors.length) {
     for (const e of errors) console.error(`  ✗ ${e}`);
     throw new Error(`${errors.length} program/spec mismatches`);
   }
   console.log(`  ✓ 12 weeks × 7 days schedule, walking targets, ${rows.length} prescriptions, spec tempos, ${library.length} exercises (sides, timed holds, instructions complete, plain language)`);
+}
+
+/**
+ * Staged test: a database that already holds workout history, THEN migration 15 runs.
+ * Past workouts must keep every snapshot value; links survive for prescriptions that stay
+ * in the plan, and are only nulled for prescriptions that were retired.
+ */
+async function verifyHistorySurvivesProgramUpdate() {
+  const db = new PGlite();
+  await db.exec(SUPABASE_STUB);
+  const all = (await readdir(migrationsDir)).filter((f) => f.endsWith(".sql")).sort();
+  const KEYS = ["single_dumbbell", "pilates_aerobic", "revised_training"];
+  const updates = all.filter((f) => KEYS.some((k) => f.includes(k)));
+  if (updates.length !== 3) throw new Error("migrations 15–17 not found");
+  for (const f of all.filter((f) => !updates.includes(f))) await db.exec(await readFile(path.join(migrationsDir, f), "utf8"));
+
+  const uid = "00000000-0000-4000-8000-0000000000f1";
+  const pid = "00000000-0000-4000-8000-0000000000f2";
+  const sid = "00000000-0000-4000-8000-0000000000f3";
+  await db.exec(`
+    insert into auth.users (id, email) values ('${uid}', 'history@example.invalid');
+    insert into public.user_programs (id, user_id, start_date) values ('${pid}', '${uid}', date '2026-11-09');
+    insert into public.workout_sessions (id, user_id, program_id, scheduled_date, week_number, day_of_week, activity_type, status, performed_at, completed_at)
+      values ('${sid}', '${uid}', '${pid}', date '2026-11-09', 1, 1, 'lower_body', 'completed', now(), now());
+    insert into public.workout_exercises (session_id, user_id, program_exercise_id, exercise_id, order_index, exercise_name_snapshot,
+                                          measure_type, side_mode, prescribed_sets, prescribed_target, tempo_eccentric_s, tempo_pause_s,
+                                          tempo_concentric_s, rest_seconds, completed_sets, status)
+      select '${sid}', '${uid}', pe.id, pe.exercise_id, pe.order_index, e.name, e.measure_type, e.side_mode, pe.sets, pe.target_min,
+             coalesce(pe.tempo_eccentric_s, e.tempo_eccentric_s), coalesce(pe.tempo_pause_s, e.tempo_pause_s),
+             coalesce(pe.tempo_concentric_s, e.tempo_concentric_s), coalesce(pe.rest_seconds, e.default_rest_seconds), pe.sets, 'completed'
+      from public.program_exercises pe join public.exercise_library e on e.id = pe.exercise_id
+      where pe.week_number = 1 and pe.day_of_week = 1;
+    insert into public.workout_sets (workout_exercise_id, user_id, set_number, side, target, achieved, status, completed_at)
+      select id, '${uid}', 1, null, prescribed_target, prescribed_target, 'completed', now()
+      from public.workout_exercises where session_id = '${sid}';
+  `);
+  const snapshot = async () => (await db.query(`
+    select we.exercise_id, we.exercise_name_snapshot, we.prescribed_sets, we.prescribed_target, we.tempo_eccentric_s,
+           we.rest_seconds, we.status, we.program_exercise_id,
+           (select count(*)::int from public.workout_sets ws where ws.workout_exercise_id = we.id) as sets
+    from public.workout_exercises we where we.session_id = '${sid}' order by we.order_index`)).rows;
+  const before = await snapshot();
+  if (before.length !== 5) throw new Error(`expected 5 old week 1 Monday exercises, found ${before.length}`);
+
+  for (const f of updates) await db.exec(await readFile(path.join(migrationsDir, f), "utf8"));
+  const after = await snapshot();
+  const errors = [];
+  if (after.length !== before.length) errors.push(`workout_exercises ${before.length} → ${after.length}`);
+  before.forEach((b, i) => {
+    const a = after[i];
+    for (const k of ["exercise_id", "exercise_name_snapshot", "prescribed_sets", "prescribed_target", "tempo_eccentric_s", "rest_seconds", "status", "sets"]) {
+      if (a?.[k] !== b[k]) errors.push(`${b.exercise_name_snapshot}: ${k} ${b[k]} → ${a?.[k]}`);
+    }
+    const stays = b.exercise_id === "reverse-lunge"; // the only week 1 Monday exercise kept in the new plan
+    if (stays && a.program_exercise_id !== b.program_exercise_id) errors.push("Reverse Lunge lost its program link");
+    if (!stays && a.program_exercise_id !== null) errors.push(`${b.exercise_name_snapshot}: expected the link of a retired prescription to be null`);
+  });
+  const kept = (await db.query(`select count(*)::int as n from public.program_exercises where week_number = 1 and day_of_week = 1 and exercise_id = 'reverse-lunge'`)).rows[0].n;
+  if (kept !== 1) errors.push("Reverse Lunge week 1 prescription missing after the update");
+  const retired = (await db.query(`select count(*)::int as n from public.exercise_library where id in ('bodyweight-squat','glute-bridge','calf-raise','donkey-kick')`)).rows[0].n;
+  if (retired !== 4) errors.push("retired exercises must stay in the library");
+  const mine = (await db.query(`select count(*)::int as n from public.workout_sessions where user_id = '${uid}'`)).rows[0].n;
+  if (mine !== 1) errors.push("workout session lost");
+  await db.close();
+  if (errors.length) {
+    for (const e of errors) console.error(`  ✗ ${e}`);
+    throw new Error("history was changed by migrations 15–17");
+  }
+  console.log("  ✓ completed session, 5 exercise snapshots and their sets unchanged; kept prescription keeps its link, retired ones only lose the link; library keeps retired exercises");
 }
 
 async function main() {
@@ -180,7 +294,8 @@ async function main() {
   for (const f of files) await runFile(db, path.join(migrationsDir, f), f);
 
   console.log("\nIdempotency (re-run seed migrations):");
-  for (const f of files.filter((f) => f.includes("seed") || f.includes("instructions"))) {
+  // (migrations 15–17 are re-run after the seeds because migration 5 restores the original program.)
+  for (const f of files.filter((f) => f.includes("seed") || f.includes("instructions") || f.includes("single_dumbbell") || f.includes("pilates_aerobic") || f.includes("revised_training"))) {
     await runFile(db, path.join(migrationsDir, f), f);
   }
 
@@ -196,6 +311,9 @@ async function main() {
 
   console.log("\nProgram vs master prompt:");
   await verifyProgramAgainstSpec(db);
+
+  console.log("\nMigrations 15–17 vs existing workout history:");
+  await verifyHistorySurvivesProgramUpdate();
 
   console.log("\nRLS test:");
   const results = await runFile(db, path.join(root, "supabase", "tests", "rls_test.sql"), "rls_test.sql");
@@ -221,6 +339,21 @@ async function main() {
   const progressResults = await runFile(db, path.join(root, "supabase", "tests", "progress_test.sql"), "progress_test.sql");
   const progressPass = progressResults.flatMap((r) => r.rows ?? []).find((row) => "result" in row);
   console.log(`  → ${progressPass?.result ?? "no result row"}`);
+
+  console.log("\nSingle-dumbbell program test:");
+  const dumbbellResults = await runFile(db, path.join(root, "supabase", "tests", "single_dumbbell_test.sql"), "single_dumbbell_test.sql");
+  const dumbbellPass = dumbbellResults.flatMap((r) => r.rows ?? []).find((row) => "result" in row);
+  console.log(`  → ${dumbbellPass?.result ?? "no result row"}`);
+
+  console.log("\nCardio / Pilates test:");
+  const cardioResults = await runFile(db, path.join(root, "supabase", "tests", "cardio_test.sql"), "cardio_test.sql");
+  const cardioPass = cardioResults.flatMap((r) => r.rows ?? []).find((row) => "result" in row);
+  console.log(`  → ${cardioPass?.result ?? "no result row"}`);
+
+  console.log("\nEarly start test:");
+  const earlyResults = await runFile(db, path.join(root, "supabase", "tests", "early_start_test.sql"), "early_start_test.sql");
+  const earlyPass = earlyResults.flatMap((r) => r.rows ?? []).find((row) => "result" in row);
+  console.log(`  → ${earlyPass?.result ?? "no result row"}`);
 
   const leftovers = await db.query("select count(*)::int as n from auth.users");
   if (leftovers.rows[0].n !== 0) throw new Error("a SQL test did not roll back");

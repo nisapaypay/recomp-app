@@ -48,7 +48,7 @@ export async function saveWalk(_prev: WalkFormState, formData: FormData): Promis
     supabase
       .from("program_days")
       .select("week_number,day_of_week,walking_target_min_minutes,walking_target_max_minutes")
-      .eq("activity_type", "walking"),
+      .in("activity_type", ["walking", "aerobic"]),
     supabase.from("walking_activities").select("id,scheduled_date").eq("user_id", user.id).not("scheduled_date", "is", null),
     id
       ? supabase.from("walking_activities").select("id,scheduled_date").eq("id", id).eq("user_id", user.id).maybeSingle()
@@ -82,6 +82,7 @@ export async function saveWalk(_prev: WalkFormState, formData: FormData): Promis
       steps: String(formData.get("steps") ?? ""),
       notes: String(formData.get("notes") ?? ""),
       scheduledDate: String(formData.get("scheduledDate") ?? ""),
+      intensity: String(formData.get("intensity") ?? ""),
     },
     { today: todayIn(), walks, loggedDates, editingScheduledDate },
   );
@@ -94,6 +95,7 @@ export async function saveWalk(_prev: WalkFormState, formData: FormData): Promis
     duration_minutes: v.durationMinutes,
     distance_km: v.distanceKm,
     steps: v.steps,
+    intensity: v.intensity,
     notes: v.notes,
   };
   const { data: savedRow, error } = id

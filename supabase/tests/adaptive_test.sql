@@ -5,9 +5,10 @@
 -- users, data, a temporarily fixed "today") is ROLLED BACK at the end.
 -- Success = a row "ALL ADAPTIVE TESTS PASSED (changes rolled back)".
 --
--- Program starts Monday 9 Nov 2026. Week 2 Monday 16 Nov = Lower Body:
--- goblet squat 2×12, DB glute bridge 2×15, DB reverse lunge 2×10/side,
--- donkey kick 2×15/side, DB calf raise 2×15.
+-- Program starts Monday 9 Nov 2026. Week 2 Monday 16 Nov = Lower Body
+-- (single-dumbbell plan, migration 15): goblet squat 3×14–17, single-leg glute
+-- bridge 3×14/side, reverse lunge 3×12–14/side, single-leg Romanian deadlift
+-- 3×12–14/side, single-leg calf raise 3×15/side. Week 3 Monday 23 Nov: goblet squat 3×14–17.
 -- =============================================================================
 
 begin;
@@ -47,7 +48,7 @@ do $$
 declare
   p   constant uuid := '00000000-0000-4000-8000-0000000000a2';
   mon uuid; created boolean; fb uuid; adj uuid; adj2 uuid; n int;
-  good constant jsonb := '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":2,"previous_target":12,"new_sets":2,"new_target":14,"reason":"Too easy: 12 → 14 reps."}';
+  good constant jsonb := '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":3,"previous_target":14,"new_sets":3,"new_target":16,"reason":"Too easy: 14 → 16 reps."}';
 begin
   select out_session_id, out_created into mon, created from public.start_workout_session(p, date '2026-11-16');
 
@@ -59,35 +60,35 @@ begin
     if sqlerrm <> 'not_completed' then raise; end if;
   end;
 
-  -- Finish it: everything completed except donkey kick (skipped).
+  -- Finish it: everything completed except the single-leg calf raise (skipped).
   update public.workout_exercises set status = 'completed', completed_sets = prescribed_sets
-  where session_id = mon and exercise_id <> 'donkey-kick';
-  update public.workout_exercises set status = 'skipped' where session_id = mon and exercise_id = 'donkey-kick';
+  where session_id = mon and exercise_id <> 'single-leg-calf-raise';
+  update public.workout_exercises set status = 'skipped' where session_id = mon and exercise_id = 'single-leg-calf-raise';
   update public.workout_sessions
   set status = 'completed', performed_at = now(), completed_at = now(), duration_seconds = 1500
   where id = mon;
 
   -- Invalid adjustments are refused (and nothing is written).
   begin
-    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(good, '{new_target}', '17'));
+    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(good, '{new_target}', '19'));
     raise exception 'ADAPTIVE TEST FAILED: step larger than allowed';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   begin
-    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(good, '{new_target}', '18'));
+    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(good, '{new_target}', '20'));
     raise exception 'ADAPTIVE TEST FAILED: above ceiling allowed';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   begin
     perform public.save_workout_feedback(mon, 'too_easy', false, null,
-      '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":3,"previous_target":12,"new_sets":3,"new_target":14,"reason":"x"}');
+      '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":2,"previous_target":14,"new_sets":2,"new_target":16,"reason":"x"}');
     raise exception 'ADAPTIVE TEST FAILED: previous values not checked';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   begin
     perform public.save_workout_feedback(mon, 'too_easy', false, null,
-      '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":2,"previous_target":12,"new_sets":3,"new_target":14,"reason":"x"}');
+      '{"exercise_id":"goblet-squat","change_type":"increase_target","previous_sets":3,"previous_target":14,"new_sets":4,"new_target":16,"reason":"x"}');
     raise exception 'ADAPTIVE TEST FAILED: two variables changed';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   begin
-    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(jsonb_set(good, '{change_type}', '"decrease_target"'), '{new_target}', '10'));
+    perform public.save_workout_feedback(mon, 'too_easy', false, null, jsonb_set(jsonb_set(good, '{change_type}', '"decrease_target"'), '{new_target}', '12'));
     raise exception 'ADAPTIVE TEST FAILED: Too Easy decreased a target';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   begin
@@ -96,7 +97,7 @@ begin
   exception when raise_exception then if sqlerrm <> 'progression_blocked_pain' then raise; end if; end;
   begin
     perform public.save_workout_feedback(mon, 'too_hard', false, null,
-      '{"exercise_id":"donkey-kick","change_type":"decrease_target","previous_sets":2,"previous_target":15,"new_sets":2,"new_target":14,"reason":"x"}');
+      '{"exercise_id":"single-leg-calf-raise","change_type":"decrease_target","previous_sets":3,"previous_target":15,"new_sets":3,"new_target":14,"reason":"x"}');
     raise exception 'ADAPTIVE TEST FAILED: adjusted a skipped exercise';
   exception when raise_exception then if sqlerrm <> 'exercise_not_performed' then raise; end if; end;
   begin
@@ -112,7 +113,7 @@ begin
   if fb is null or adj is null then raise exception 'ADAPTIVE TEST FAILED: valid feedback not saved'; end if;
   if not exists (select 1 from public.adaptive_adjustments
                  where id = adj and feedback_id = fb and source_session_id = mon and activity_type = 'lower_body'
-                   and change_type = 'increase_target' and previous_target = 12 and new_target = 14
+                   and change_type = 'increase_target' and previous_target = 14 and new_target = 16
                    and effective_from = date '2026-11-17') then
     raise exception 'ADAPTIVE TEST FAILED: adjustment row wrong';
   end if;
@@ -127,7 +128,7 @@ begin
   begin
     insert into public.adaptive_adjustments (user_id, exercise_id, activity_type, feedback_id, previous_sets, previous_target,
                                              new_sets, new_target, change_type, reason, effective_from)
-    values ('00000000-0000-4000-8000-0000000000aa', 'dumbbell-calf-raise', 'lower_body', fb, 2, 15, 2, 17, 'increase_target', 'dup', current_date);
+    values ('00000000-0000-4000-8000-0000000000aa', 'single-leg-calf-raise', 'lower_body', fb, 3, 15, 3, 16, 'increase_target', 'dup', current_date);
     raise exception 'ADAPTIVE TEST FAILED: duplicate adjustment for one feedback';
   exception when unique_violation then null;
   end;
@@ -144,7 +145,7 @@ begin
 
   -- The finished workout's prescription can never change.
   begin
-    update public.workout_exercises set prescribed_target = 14 where session_id = mon and exercise_id = 'goblet-squat';
+    update public.workout_exercises set prescribed_target = 15 where session_id = mon and exercise_id = 'goblet-squat';
     raise exception 'ADAPTIVE TEST FAILED: historical prescription changed';
   exception when insufficient_privilege then
     if sqlerrm <> 'prescription_immutable' then raise; end if;
@@ -168,16 +169,16 @@ declare
 begin
   select out_session_id, out_created into nxt, created from public.start_workout_session(p, date '2026-11-23');
   if not exists (select 1 from public.workout_exercises
-                 where session_id = nxt and exercise_id = 'goblet-squat' and prescribed_target = 14 and prescribed_sets = 2
+                 where session_id = nxt and exercise_id = 'goblet-squat' and prescribed_target = 16 and prescribed_sets = 3
                    and adjustment_id is not null) then
     raise exception 'ADAPTIVE TEST FAILED: next workout did not apply the adjustment';
   end if;
   if not exists (select 1 from public.workout_exercises
-                 where session_id = nxt and exercise_id = 'dumbbell-calf-raise' and prescribed_target = 15) then
+                 where session_id = nxt and exercise_id = 'single-leg-calf-raise' and prescribed_target = 15) then
     raise exception 'ADAPTIVE TEST FAILED: an unrelated exercise changed';
   end if;
   if not exists (select 1 from public.workout_exercises
-                 where session_id = mon and exercise_id = 'goblet-squat' and prescribed_target = 12) then
+                 where session_id = mon and exercise_id = 'goblet-squat' and prescribed_target = 14) then
     raise exception 'ADAPTIVE TEST FAILED: historical workout changed';
   end if;
 
@@ -219,23 +220,23 @@ begin
 
   -- B's snapshot ignores A's adjustments.
   select out_session_id, out_created into s, created from public.start_workout_session(p, date '2026-11-16');
-  if not exists (select 1 from public.workout_exercises where session_id = s and exercise_id = 'goblet-squat' and prescribed_target = 12) then
+  if not exists (select 1 from public.workout_exercises where session_id = s and exercise_id = 'goblet-squat' and prescribed_target = 14) then
     raise exception 'ADAPTIVE TEST FAILED: A''s adjustment leaked into B''s workout';
   end if;
 
   -- Too Hard for B: reverse lunge (unilateral) eases by one rep per side.
   update public.workout_exercises set status = 'completed', completed_sets = prescribed_sets
-  where session_id = s and exercise_id <> 'dumbbell-reverse-lunge';
+  where session_id = s and exercise_id <> 'reverse-lunge';
   update public.workout_exercises set status = 'partial', completed_sets = 2
-  where session_id = s and exercise_id = 'dumbbell-reverse-lunge';
+  where session_id = s and exercise_id = 'reverse-lunge';
   update public.workout_sessions set status = 'completed', performed_at = now(), completed_at = now() where id = s;
   begin
     perform public.save_workout_feedback(s, 'too_hard', false, null,
-      '{"exercise_id":"dumbbell-reverse-lunge","change_type":"decrease_target","previous_sets":2,"previous_target":10,"new_sets":2,"new_target":8,"reason":"x"}');
+      '{"exercise_id":"reverse-lunge","change_type":"decrease_target","previous_sets":3,"previous_target":12,"new_sets":3,"new_target":10,"reason":"x"}');
     raise exception 'ADAPTIVE TEST FAILED: unilateral step of 2 allowed';
   exception when raise_exception then if sqlerrm <> 'invalid_adjustment' then raise; end if; end;
   select out_adjustment_id into adj from public.save_workout_feedback(s, 'too_hard', false, null,
-    '{"exercise_id":"dumbbell-reverse-lunge","change_type":"decrease_target","previous_sets":2,"previous_target":10,"new_sets":2,"new_target":9,"reason":"Too hard: 10 → 9 per side."}');
+    '{"exercise_id":"reverse-lunge","change_type":"decrease_target","previous_sets":3,"previous_target":12,"new_sets":3,"new_target":11,"reason":"Too hard: 12 → 11 per side."}');
   if adj is null then raise exception 'ADAPTIVE TEST FAILED: valid Too Hard not saved'; end if;
 end;
 $$;
@@ -250,7 +251,7 @@ do $$
 begin
   insert into public.adaptive_adjustments (user_id, exercise_id, activity_type, feedback_id, previous_sets, previous_target,
                                            new_sets, new_target, change_type, reason, effective_from)
-  values ('00000000-0000-4000-8000-0000000000bb', 'goblet-squat', 'lower_body', (select id from _a_fb), 2, 12, 2, 14,
+  values ('00000000-0000-4000-8000-0000000000bb', 'goblet-squat', 'lower_body', (select id from _a_fb), 3, 14, 3, 16,
           'increase_target', 'x', current_date);
   raise exception 'ADAPTIVE TEST FAILED: B linked an adjustment to A''s feedback';
 -- Refused by the composite FK (or by the one-adjustment-per-feedback index first).

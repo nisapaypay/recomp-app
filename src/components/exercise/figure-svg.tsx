@@ -15,7 +15,7 @@ export function FigureSvg({
   className?: string;
 }) {
   const prims = figurePrimitives(config, movement, { muscles });
-  const mirror = config.view === "side" && isMirrored(movement);
+  const mirror = isMirrored(movement, config.view);
   return (
     <svg viewBox={viewBoxFor(config)} preserveAspectRatio="xMidYMid meet" className={className ?? "h-full w-full"} aria-hidden>
       <g transform={mirror ? `translate(${VIEWBOX.width} 0) scale(-1 1)` : undefined}>

@@ -100,7 +100,8 @@ begin
   if (select count(*) from public.exercise_library) = 0 then
     raise exception 'RLS TEST FAILED: authenticated cannot read exercise_library (or it is not seeded)';
   end if;
-  if (select count(*) from public.program_exercises) <> 203 then
+  -- 203 from migration 5; 372 after migrations 15–17 (weeks 1–3 strength: 57 instead of 50, plus 162 Mat Pilates rows).
+  if (select count(*) from public.program_exercises) <> 372 then
     raise exception 'RLS TEST FAILED: program_exercises not fully readable/seeded';
   end if;
 

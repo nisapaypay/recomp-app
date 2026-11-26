@@ -2,24 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ChevronLeft, Clock, Footprints, Leaf, Play, Timer } from "lucide-react";
+import { ChevronLeft, Clock, Footprints, HeartPulse, Leaf, Play, Timer } from "lucide-react";
 import { PageContainer } from "@/components/layout/page";
 import { ExerciseCover } from "@/components/exercise/exercise-cover";
 import { ACTIVITY_ICON } from "@/components/program/weekly-schedule";
 import { Alert } from "@/components/ui/alert";
 import { StatusBadge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isIsoDate, phaseForWeek, programWeekFor } from "@/lib/program/calendar";
 import { formatDate, formatDateTime, formatPrescription, formatSeconds, formatTempo } from "@/lib/program/format";
-import { isCatchUp, workoutStartAvailability, type StartAvailability } from "@/lib/program/start-rules";
+import { isCatchUp, openStrengthBefore, workoutStartAvailability, type StartAvailability } from "@/lib/program/start-rules";
+import { isDayCompleted } from "@/lib/program/completion";
 import { estimateLabel } from "@/lib/program/labels";
 import { estimateExerciseSeconds } from "@/lib/program/estimate";
-import { isStrengthDay } from "@/lib/program/schedule";
+import { PILATES_TRANSITION_SECONDS, isPilatesDay, isStrengthDay, isWorkoutDay } from "@/lib/program/schedule";
 import { describeChange } from "@/lib/progression/adaptive";
 import { mondayOf, type IsoDate } from "@/lib/program/calendar";
+import { WalkingGuide } from "@/components/walking/walking-guide";
+import { CATEGORY_LABEL, INTENSITY_INFO, formatMinutes } from "@/lib/aerobic/aerobic";
+import { getAerobicSessions, getSavedVideos, type AerobicSession, type SavedVideo } from "@/server/aerobic/queries";
 import { formatDuration, formatKm, formatPace, paceSecondsPerKm, targetStatus } from "@/lib/walking/walking";
 import { getWalks, type Walk } from "@/server/walking/queries";
 import { getAdjustmentHistory, type AdjustmentView } from "@/server/progression/queries";
@@ -84,7 +88,12 @@ async function DayContent({ params }: { params: PageProps<"/workout/day/[date]">
     getFinishedSessionForDate(date),
     isStrengthDay(day.activity) && day.status !== "completed" ? getAdjustmentHistory() : Promise.resolve([]),
   ]);
-  const walk = day.activity === "walking" ? ((await getWalks()).find((w) => w.scheduledDate === date) ?? null) : null;
+  const isCardio = day.activity === "walking" || day.activity === "aerobic";
+  const walk = isCardio ? ((await getWalks()).find((w) => w.scheduledDate === date) ?? null) : null;
+  const [aerobicSession, savedVideos] =
+    day.activity === "aerobic"
+      ? await Promise.all([getAerobicSessions().then((all) => all.find((s) => s.scheduledDate === date) ?? null), getSavedVideos()])
+      : [null, [] as SavedVideo[]];
   // Latest adjustment per exercise of THIS workout type that appears today.
   const ids = new Set(day.prescriptions.map((p) => p.exercise.id));
   const adjusted = new Map<string, AdjustmentView>();
@@ -99,6 +108,7 @@ async function DayContent({ params }: { params: PageProps<"/workout/day/[date]">
     activeElsewhere: active !== null && active.scheduledDate !== date,
     programStart: program.startDate,
     programEnd: program.endDate,
+    openStrengthBefore: openStrengthBefore(date, overview.today, (d, a) => isDayCompleted(overview.records, d, a)),
   });
   return (
     <DayDetail
@@ -110,6 +120,8 @@ async function DayContent({ params }: { params: PageProps<"/workout/day/[date]">
       availability={availability}
       adjusted={[...adjusted.values()]}
       walk={walk}
+      aerobicSession={aerobicSession}
+      savedVideos={savedVideos}
       today={overview.today}
     />
   );
@@ -124,6 +136,8 @@ function DayDetail({
   availability,
   adjusted,
   walk,
+  aerobicSession,
+  savedVideos,
   today,
 }: {
   day: DayView;
@@ -134,10 +148,14 @@ function DayDetail({
   availability: StartAvailability;
   adjusted: AdjustmentView[];
   walk: Walk | null;
+  aerobicSession: AerobicSession | null;
+  savedVideos: SavedVideo[];
   today: IsoDate;
 }) {
   const Icon = ACTIVITY_ICON[day.activity];
   const strength = isStrengthDay(day.activity);
+  const pilates = isPilatesDay(day.activity);
+  const workout = isWorkoutDay(day.activity); // strength or Mat Pilates: run by the workout engine
   const activeHere = active !== null && active.scheduledDate === day.date;
 
   return (
@@ -155,6 +173,13 @@ function DayDetail({
             Scheduled {formatDate(day.date, "full")}
             <StatusBadge status={day.status} />
           </p>
+          {workout ? <p className="mt-2 max-w-2xl text-sm text-ink-soft">{phaseForWeek(week).guidance}</p> : null}
+          {pilates ? (
+            <p className="mt-1 max-w-2xl text-sm text-ink-soft">
+              Intermediate Mat Pilates + mobility, about 25–35 minutes, no equipment (a mat is only for comfort). It is a control and flexibility
+              session, not extra strength training: keep it smooth and stop if anything hurts.
+            </p>
+          ) : null}
           {day.status === "completed" && day.performedAt ? (
             <p className="mt-1 text-sm text-ink-muted">
               Performed {formatDateTime(day.performedAt)}
@@ -162,7 +187,7 @@ function DayDetail({
             </p>
           ) : null}
         </div>
-        {strength ? (
+        {workout ? (
           <div className="flex max-w-sm flex-col items-stretch gap-2 md:items-end md:text-right">
             {activeHere ? (
               <ButtonLink href={`/workout/session/${active!.id}`} size="lg">
@@ -205,7 +230,9 @@ function DayDetail({
         </Alert>
       ) : null}
 
-      {strength ? <StrengthDay day={day} /> : null}
+      {workout ? <StrengthDay day={day} pilates={pilates} /> : null}
+
+      {day.activity === "aerobic" ? <AerobicDay day={day} walk={walk} session={aerobicSession} videos={savedVideos} today={today} /> : null}
 
       {day.activity === "walking" && day.walkingTargetMinutes ? (
         <Card padding="lg">
@@ -255,6 +282,12 @@ function DayDetail({
         </Card>
       ) : null}
 
+      {day.activity === "walking" ? (
+        <Suspense fallback={<Skeleton className="h-72 rounded-card" />}>
+          <WalkingGuide />
+        </Suspense>
+      ) : null}
+
       {day.activity === "recovery" ? (
         <Card padding="lg">
           <div className="flex items-start gap-4">
@@ -275,10 +308,132 @@ function DayDetail({
   );
 }
 
+function AerobicDay({
+  day,
+  walk,
+  session,
+  videos,
+  today,
+}: {
+  day: DayView;
+  walk: Walk | null;
+  session: AerobicSession | null;
+  videos: SavedVideo[];
+  today: IsoDate;
+}) {
+  const target = day.walkingTargetMinutes;
+  const started = mondayOf(day.date) <= today;
+  return (
+    <>
+      <Card padding="lg">
+        <div className="flex items-start gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent-50 text-accent-600">
+            <HeartPulse aria-hidden className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-heading">
+              Senam BL or aerobic
+              {target ? ` · ${target.min === target.max ? target.min : `${target.min}–${target.max}`} minutes` : ""}
+            </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Follow a video you enjoy (for example from BodyFit by Bagus). The target is a session length, not the video&apos;s length: adjust it to
+              the video and to how you feel. It doesn&apos;t have to be hard — by the talk test, moderate means you can talk but your breathing is faster.
+              Choose a low-impact version if you&apos;re tired, and skip intensive cardio straight after a heavy lower-body day.
+            </p>
+            {session ? (
+              <p className="mt-2 text-sm text-ink-soft">
+                Logged: {CATEGORY_LABEL[session.category]} · {formatMinutes(session.durationMinutes)} · {INTENSITY_INFO[session.intensity].label.toLowerCase()}
+                {session.activityDate !== day.date ? ` · done ${formatDate(session.activityDate, "medium")} (catch-up)` : ""}
+              </p>
+            ) : walk ? (
+              <p className="mt-2 text-sm text-ink-soft">
+                Completed with a walk instead: {formatDuration(walk.durationMinutes)}
+                {walk.distanceKm !== null ? ` · ${formatKm(walk.distanceKm)}` : ""}.
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {session ? (
+                <ButtonLink href={`/aerobic/${session.id}`} variant="secondary" size="sm">
+                  View session
+                </ButtonLink>
+              ) : started ? (
+                <ButtonLink href={`/aerobic?day=${day.date}#log`} size="sm">
+                  Log this session
+                </ButtonLink>
+              ) : (
+                <p className="text-caption text-ink-muted">You can log it once its program week starts.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card padding="lg">
+        <p className="text-heading">Your videos</p>
+        {videos.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-muted">
+            No video saved yet. Paste the YouTube link of the senam BL or aerobic video you want to follow — nothing is added for you.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-line">
+            {videos.map((v) => (
+              <li key={v.id} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-ink">{v.title}</p>
+                  <p className="truncate text-caption text-ink-muted">
+                    {CATEGORY_LABEL[v.category]}
+                    {v.channel ? ` · ${v.channel}` : ""} · length unknown
+                  </p>
+                </div>
+                <a href={v.url} target="_blank" rel="noopener noreferrer" className={buttonClasses({ variant: "secondary", size: "md" })}>
+                  <Play aria-hidden className="size-4" />
+                  Open
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ButtonLink href="/aerobic#videos" variant="ghost" size="sm" className="mt-2">
+          {videos.length === 0 ? "Add a video" : "Manage videos"}
+        </ButtonLink>
+      </Card>
+
+      <Card padding="lg">
+        <div className="flex items-start gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent-50 text-accent-600">
+            <Footprints aria-hidden className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-heading">Prefer a lighter day? Walk instead</p>
+            <p className="mt-1 text-sm text-ink-muted">
+              Walking is an allowed alternative on Saturdays — you don&apos;t have to do both. A logged walk completes this Saturday.
+            </p>
+            <div className="mt-3">
+              {walk ? (
+                <ButtonLink href={`/walking/${walk.id}`} variant="secondary" size="sm">
+                  View walk
+                </ButtonLink>
+              ) : started ? (
+                <ButtonLink href={`/walking?walk=${day.date}#log`} variant="secondary" size="sm">
+                  Log a walk for this Saturday
+                </ButtonLink>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Suspense fallback={<Skeleton className="h-72 rounded-card" />}>
+        <WalkingGuide />
+      </Suspense>
+    </>
+  );
+}
+
 function StartNote({ availability, active }: { availability: StartAvailability; active: SessionInfo | null }) {
   let text: string | null = null;
   if (availability.kind === "not_yet") {
-    text = `Scheduled for ${formatDate(availability.availableOn, "long")}. You can preview it now and start it on that day.`;
+    text = "Finish your earlier workout first — the next one can then be started early.";
   } else if (availability.kind === "available" && availability.catchUp) {
     text = `${availability.daysLate} ${availability.daysLate === 1 ? "day" : "days"} late. You can still do it — it counts for its scheduled day.`;
   } else if (availability.kind === "active_elsewhere" && active) {
@@ -299,7 +454,7 @@ function StartNote({ availability, active }: { availability: StartAvailability; 
   );
 }
 
-function StrengthDay({ day }: { day: DayView }) {
+function StrengthDay({ day, pilates = false }: { day: DayView; pilates?: boolean }) {
   const totalSets = day.prescriptions.reduce((n, p) => n + p.sets, 0);
   return (
     <>
@@ -310,8 +465,9 @@ function StrengthDay({ day }: { day: DayView }) {
       </dl>
 
       <Alert tone="info">
-        Prescriptions are starting points. Keep good form, use the safe modifications when needed, and stop if
-        you feel pain or unusual symptoms.
+        {pilates
+          ? "Move with control and breathe steadily. Use the easier options in each exercise when needed, and stop if you feel pain or unusual symptoms."
+          : "Prescriptions are starting points. Keep good form, use the safe modifications when needed, and stop if you feel pain or unusual symptoms."}
       </Alert>
 
       <ol className="space-y-3">
@@ -349,7 +505,7 @@ function StrengthDay({ day }: { day: DayView }) {
                     </span>
                   </p>
                   {p.notes && p.notes !== "Seconds" ? (
-                    <p className="mt-1 text-caption text-ink-soft">{p.notes}</p>
+                    <p className={pilates ? "mt-1 text-caption font-medium text-accent-700" : "mt-1 text-caption text-ink-soft"}>{p.notes}</p>
                   ) : null}
                 </div>
               </Link>
@@ -359,7 +515,7 @@ function StrengthDay({ day }: { day: DayView }) {
       </ol>
       <p className="text-caption text-ink-muted">
         Tempo = seconds lowering · holding · lifting. Duration is an estimate (one 10 s countdown at the start,
-        prescribed tempo, rest between sets, 60 s between exercises).
+        prescribed tempo, rest between sets, {pilates ? `${PILATES_TRANSITION_SECONDS} s` : "60 s"} between exercises).
       </p>
     </>
   );

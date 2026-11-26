@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DeleteWalkButton } from "@/components/walking/delete-walk-button";
 import { WalkForm } from "@/components/walking/walk-form";
+import { INTENSITY_INFO } from "@/lib/aerobic/aerobic";
 import { formatDate, formatDateTime } from "@/lib/program/format";
 import {
   formatDuration,
@@ -83,6 +84,7 @@ async function WalkContent({
         <Metric label="Pace" value={pace ?? "—"} />
         <Metric label="Avg speed" value={speed ?? "—"} />
         {walk.steps !== null ? <Metric label="Steps" value={walk.steps.toLocaleString("en-US")} /> : null}
+        <Metric label="Intensity" value={walk.intensity ? INTENSITY_INFO[walk.intensity].label : "Not recorded"} />
         {plan ? (
           <div className="col-span-2 rounded-card border border-line/70 bg-surface p-4 shadow-card md:col-span-3">
             <dt className="text-caption text-ink-muted">Program target</dt>
@@ -112,6 +114,7 @@ async function WalkContent({
               durationMinutes: walk.durationMinutes,
               distanceKm: walk.distanceKm,
               steps: walk.steps,
+              intensity: walk.intensity,
               notes: walk.notes,
             }}
           />

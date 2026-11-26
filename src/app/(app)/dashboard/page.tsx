@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, Bed, ChartLine, Dumbbell, Footprints, Play, Ruler } from "lucide-react";
+import { ArrowRight, Bed, ChartLine, Dumbbell, Footprints, HeartPulse, Play, Ruler } from "lucide-react";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { STATUS_LABEL, nextActivity, primaryWorkoutAction, weeklyActivity, type WeeklyActivity } from "@/lib/program/dashboard";
 import { getActiveSession } from "@/server/workout/queries";
@@ -9,13 +9,16 @@ import { PageContainer, PageHeader } from "@/components/layout/page";
 import { ProgramSummary } from "@/components/program/program-summary";
 import { StartProgram } from "@/components/program/start-program";
 import { ACTIVITY_ICON, WeeklySchedule } from "@/components/program/weekly-schedule";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/program/format";
 import { estimateLabel } from "@/lib/program/labels";
-import { RECOVERY_CONFIGURED, isStrengthDay } from "@/lib/program/schedule";
+import { RECOVERY_CONFIGURED, isWorkoutDay } from "@/lib/program/schedule";
+import { CardioWeekCard } from "@/components/aerobic/cardio-week-card";
+import { getAerobicSessions } from "@/server/aerobic/queries";
+import { getCardioWeekSummary } from "@/server/aerobic/summary";
 import { getCurrentProgram } from "@/server/program/queries";
 import { ActiveWorkoutBanner } from "@/components/workout/active-workout-banner";
 import {
@@ -27,6 +30,7 @@ import {
   walkingTotals,
   weeklyWalkingCompletion,
 } from "@/lib/walking/walking";
+import { WALKING_VIDEO_URL } from "@/lib/walking/guide";
 import { getWalkingContext, getWalks } from "@/server/walking/queries";
 import { METRICS, formatDelta, formatValue, nextCheckIn, seriesFor } from "@/lib/measurements/measurements";
 import { getProgressContext } from "@/server/progress/queries";
@@ -78,15 +82,16 @@ async function DashboardContent() {
   const overview = await getProgramOverview(program);
   const days = await getWeekView(overview, overview.currentWeek);
   const following = overview.currentWeek < 12 ? await getWeekView(overview, overview.currentWeek + 1) : [];
-  const [active, walks] = await Promise.all([getActiveSession(), getWalks()]);
+  const [active, walks, aerobicSessions] = await Promise.all([getActiveSession(), getWalks(), getAerobicSessions()]);
   const today = days.find((d) => d.isToday) ?? null;
   const { completed, planned } = weekCompletion(days);
-  // Late (this week, not done) strength workouts and walks — still doable, counted for their own day.
-  const catchUps = days.filter((d) => d.status === "late" && (isStrengthDay(d.activity) || d.activity === "walking"));
+  // Late (this week, not done) workouts and cardio — still doable, counted for their own day.
+  const catchUps = days.filter((d) => d.status === "late" && (isWorkoutDay(d.activity) || d.activity === "walking" || d.activity === "aerobic"));
   const next = nextActivity([...days, ...following], overview.today);
-  const weekly = weeklyActivity(days, walks);
+  const weekly = weeklyActivity(days, walks, aerobicSessions);
   const workoutAction = primaryWorkoutAction({ activeSessionId: active?.id ?? null, today, week: days });
   const walkHref = today?.activity === "walking" && today.status !== "completed" ? `/walking?walk=${today.date}#log` : "/walking#log";
+  const aerobicHref = today?.activity === "aerobic" && today.status !== "completed" ? `/aerobic?day=${today.date}#log` : "/aerobic#log";
 
   return (
     <div className="grid gap-4 lg:grid-cols-3 lg:gap-6">
@@ -104,9 +109,10 @@ async function DashboardContent() {
         </ButtonLink>
       </Card>
 
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-3 lg:gap-3">
+      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:col-span-3 lg:gap-3">
         <QuickAction href={workoutAction.href} icon={workoutAction.kind === "continue" || workoutAction.kind === "start" ? Play : Dumbbell} label={workoutAction.label} primary={workoutAction.kind !== "plan"} />
         <QuickAction href={walkHref} icon={Footprints} label="Log walking" />
+        <QuickAction href={aerobicHref} icon={HeartPulse} label="Log aerobic / senam" />
         <QuickAction href="/progress/measurements#log" icon={Ruler} label="Record measurement" />
         <QuickAction href="/progress" icon={ChartLine} label="View progress" />
       </nav>
@@ -122,14 +128,14 @@ async function DashboardContent() {
             {catchUps.map((d) => (
               <li key={d.date}>
                 <Link
-                  href={d.activity === "walking" ? `/walking?walk=${d.date}#log` : `/workout/day/${d.date}`}
+                  href={d.activity === "walking" ? `/walking?walk=${d.date}#log` : d.activity === "aerobic" ? `/aerobic?day=${d.date}#log` : `/workout/day/${d.date}`}
                   className="flex items-center justify-between gap-3 rounded-control border border-line bg-surface px-4 py-3 hover:bg-surface-muted"
                 >
                   <span>
                     <span className="block font-medium text-ink">{d.activityLabel}</span>
                     <span className="block text-caption text-ink-muted">Scheduled {formatDate(d.date, "full")} · {STATUS_LABEL.late}</span>
                   </span>
-                  <span className="text-sm font-semibold text-accent-700">{d.activity === "walking" ? "Log walk" : "Catch up"}</span>
+                  <span className="text-sm font-semibold text-accent-700">{d.activity === "walking" ? "Log walk" : d.activity === "aerobic" ? "Log session" : "Catch up"}</span>
                 </Link>
               </li>
             ))}
@@ -163,7 +169,7 @@ async function DashboardContent() {
             <p className="text-heading">{next.activityLabel}</p>
             <p className="text-sm text-ink-muted">
               {formatDate(next.date, "full")}
-              {isStrengthDay(next.activity) ? (
+              {isWorkoutDay(next.activity) ? (
                 <>
                   <br />
                   {next.prescriptions.length} exercises · {estimateLabel(next.estimatedSeconds)}
@@ -192,6 +198,12 @@ async function DashboardContent() {
         <ProgressCard />
       </Suspense>
 
+      <div className="lg:col-span-2">
+        <Suspense fallback={<Skeleton className="h-48 rounded-card" />}>
+          <CardioCard />
+        </Suspense>
+      </div>
+
     </div>
   );
 }
@@ -213,8 +225,8 @@ function TodayCard({
         <p className="text-overline uppercase text-accent-200">Program starts</p>
         <h2 className="mt-1 text-title text-white">{formatDate(firstDay.date, "full")}</h2>
         <p className="mt-2 max-w-md text-[0.9375rem] text-accent-100">
-          Week 1 begins with {firstDay.activityLabel.toLowerCase()} — {firstDay.prescriptions.length} bodyweight
-          exercises, {estimateLabel(firstDay.estimatedSeconds)}.
+          Week 1 begins with {firstDay.activityLabel.toLowerCase()} — {firstDay.prescriptions.length} exercises with
+          bodyweight and one 3 kg dumbbell, {estimateLabel(firstDay.estimatedSeconds)}.
         </p>
         <ButtonLink href={`/workout/day/${firstDay.date}`} variant="secondary" className="mt-5">
           Preview the first workout
@@ -225,14 +237,18 @@ function TodayCard({
 
   if (!today) return null;
   const Icon = today.activity === "rest" ? Bed : ACTIVITY_ICON[today.activity];
-  const strength = isStrengthDay(today.activity);
+  const strength = isWorkoutDay(today.activity); // strength or Mat Pilates (both are started in the workout player)
 
   let detail: string;
   if (strength) {
     detail = `${today.prescriptions.length} exercises · ${estimateLabel(today.estimatedSeconds)}`;
+    if (today.activity === "pilates") detail += " · no equipment, keep it smooth and controlled";
+  } else if (today.activity === "aerobic" && today.walkingTargetMinutes) {
+    const { min, max } = today.walkingTargetMinutes;
+    detail = `Senam BL or aerobic, ${min === max ? min : `${min}–${max}`} minute target. Moderate is enough: you can talk, but your breathing is faster. Walking instead is fine.`;
   } else if (today.walkingTargetMinutes) {
     const { min, max } = today.walkingTargetMinutes;
-    detail = `Walk ${min === max ? min : `${min}–${max}`} minutes, then log it from your Apple Watch.`;
+    detail = `Follow the YouTube walking workout (${min === max ? min : `${min}–${max}`} minute target), then log it.`;
   } else if (today.activity === "recovery") {
     detail = RECOVERY_CONFIGURED
       ? "Recovery and gentle stretching. Keep it light."
@@ -268,11 +284,34 @@ function TodayCard({
           )}
         </ButtonLink>
       ) : null}
+      {today.activity === "aerobic" && today.status !== "completed" ? (
+        <>
+          <ButtonLink href={`/aerobic?day=${today.date}#log`} variant="secondary" className="ml-2 mt-5">
+            <HeartPulse aria-hidden className="size-4.5" />
+            Log session
+          </ButtonLink>
+          <ButtonLink href={`/walking?walk=${today.date}#log`} variant="secondary" className="ml-2 mt-5">
+            <Footprints aria-hidden className="size-4.5" />
+            Walked instead
+          </ButtonLink>
+        </>
+      ) : null}
       {today.activity === "walking" && today.status !== "completed" ? (
-        <ButtonLink href={`/walking?walk=${today.date}#log`} variant="secondary" className="ml-2 mt-5">
-          <Footprints aria-hidden className="size-4.5" />
-          Log walk
-        </ButtonLink>
+        <>
+          <a
+            href={WALKING_VIDEO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonClasses({ variant: "secondary", className: "ml-2 mt-5" })}
+          >
+            <Play aria-hidden className="size-4.5" />
+            Open walking video
+          </a>
+          <ButtonLink href={`/walking?walk=${today.date}#log`} variant="secondary" className="ml-2 mt-5">
+            <Footprints aria-hidden className="size-4.5" />
+            Log walk
+          </ButtonLink>
+        </>
       ) : null}
     </Card>
   );
@@ -297,6 +336,7 @@ function QuickAction({ href, icon: Icon, label, primary = false }: { href: strin
 function WeeklyActivityView({ weekly }: { weekly: WeeklyActivity }) {
   const rows = [
     { label: "Strength", done: weekly.strength.done, planned: weekly.strength.planned, note: null as string | null },
+    { label: "Mat Pilates", done: weekly.pilates.done, planned: weekly.pilates.planned, note: null as string | null },
     {
       label: "Walking",
       done: weekly.walking.done,
@@ -305,6 +345,15 @@ function WeeklyActivityView({ weekly }: { weekly: WeeklyActivity }) {
         weekly.walking.minutes > 0
           ? `${formatDuration(weekly.walking.minutes)} · ${formatKm(weekly.walking.km)}${weekly.walking.extraWalks ? ` · incl. ${weekly.walking.extraWalks} extra` : ""}`
           : "No walks this week yet",
+    },
+    {
+      label: "Aerobic / Senam",
+      done: weekly.aerobic.done,
+      planned: weekly.aerobic.planned,
+      note:
+        weekly.aerobic.sessions > 0
+          ? `${formatDuration(weekly.aerobic.minutes)} logged${weekly.aerobic.extraSessions ? ` · incl. ${weekly.aerobic.extraSessions} extra` : ""} · a Saturday walk counts too`
+          : "Nothing logged this week yet",
     },
   ];
   if (RECOVERY_CONFIGURED) rows.push({ label: "Recovery", done: weekly.recovery.done, planned: weekly.recovery.planned, note: null });
@@ -328,6 +377,12 @@ function WeeklyActivityView({ weekly }: { weekly: WeeklyActivity }) {
       ) : null}
     </ul>
   );
+}
+
+/** This week's cardio minutes (with intensity) and strength days vs the general health targets. */
+async function CardioCard() {
+  const summary = await getCardioWeekSummary();
+  return <CardioWeekCard summary={summary} />;
 }
 
 /** Latest check-in and the next one — real measurements only. */
@@ -385,7 +440,8 @@ async function WalkingCard({ week }: { week: number }) {
   const logged = new Set(ctx.loggedDates);
   const weekWalks = ctx.walks.filter((w) => w.week === week);
   const done = weeklyWalkingCompletion(weekWalks, walks);
-  const next = ctx.walks.find((w) => w.date >= ctx.today && !logged.has(w.date)) ?? null;
+  // The program WALKS (Tuesday); Saturday's cardio has its own place (aerobic).
+  const next = ctx.walks.find((w) => !w.alternative && w.date >= ctx.today && !logged.has(w.date)) ?? null;
   const last = walks[0] ?? null;
   const totals = walkingTotals(walks);
   const lastPace = last ? formatPace(paceSecondsPerKm(last.durationMinutes, last.distanceKm)) : null;

@@ -171,7 +171,141 @@ const row = (oneArm: boolean): FigureConfig => {
   };
 };
 
+// ---- Single-dumbbell program (weeks 1–3) ----------------------------------------------------
+
+/** Push-up: body pivots on the toes; hands stay planted (IK keeps the elbows bending backwards). */
+const pushUp = (top: boolean): Pose => ({
+  hip: top ? [93.7, 117.4] : [98.1, 132.3],
+  torso: top ? 113.2 : 99.5,
+  armA: { reach: [134, 146], bend: -1 },
+  armB: { reach: [137, 146], bend: -1 },
+  legA: { reach: [34, 143], bend: 1 },
+  legB: { reach: [37, 143], bend: 1 },
+  footA: 55,
+  footB: 55,
+});
+
+/** Side plank seen from the front: forearm on the floor, body in one diagonal line. */
+const sidePlank = (rise: number): Pose => ({
+  hip: [90, 124 - rise],
+  torso: 107,
+  armA: { angles: [0, 60] },
+  armB: { angles: [172, 172] },
+  legA: { reach: [22, 145], bend: -1 },
+  legB: { reach: [26, 145], bend: -1 },
+});
+
+const singleLegBridge: FigureConfig = {
+  view: "side",
+  // The planted leg works; the other leg stays straight and in line with the hips.
+  start: bridgeStart({ legB: { angles: [128, 128] } }),
+  peak: bridgePeak({ legB: { angles: [120, 120] } }),
+  active: ["legA"],
+  props: [{ kind: "mat", x1: 30, x2: 170 }],
+};
+
+const singleLegCalf: FigureConfig = {
+  view: "side",
+  start: stand({ armA: { reach: [143, 84], bend: -1 }, legB: { angles: [6, -95] } }),
+  peak: stand({
+    hip: [98, 74],
+    armA: { reach: [143, 84], bend: -1 },
+    legA: { reach: [101, 138], bend: 1 },
+    legB: { angles: [6, -95] },
+    footA: 30,
+  }),
+  active: ["legA"],
+  props: [{ kind: "wall", x: 150 }],
+};
+
+const singleLegRdl: FigureConfig = {
+  view: "side",
+  start: stand({ armA: { angles: [3, 3] }, armB: { angles: [-2, -2] }, legB: { angles: [3, 3] } }),
+  peak: stand({
+    hip: [96, 86],
+    torso: 104,
+    armA: { angles: [0, 0] },
+    armB: { angles: [-2, -2] },
+    legB: { angles: [-96, -96] },
+    footB: 0,
+  }),
+  active: ["legA"],
+  dumbbells: "armA",
+};
+
+const floorPress: FigureConfig = {
+  view: "side",
+  // Lying on the back; the arm starts straight up and lowers until the upper arm touches the floor.
+  start: bridgeStart({ armA: { angles: [180, 180] } }),
+  peak: bridgeStart({ armA: { angles: [104, 180] } }),
+  active: ["armA"],
+  dumbbells: "armA",
+  props: [{ kind: "mat", x1: 30, x2: 170 }],
+};
+
+const russianTwist: FigureConfig = {
+  view: "side",
+  start: {
+    hip: [95, 138],
+    torso: -150,
+    armA: { angles: [112, 96] },
+    armB: { angles: [110, 94] },
+    legA: { angles: [125, 65] },
+    legB: { angles: [123, 63] },
+    footA: 90,
+    footB: 90,
+  },
+  // Turning to the side: seen from the side the hands travel down beside the hip.
+  peak: {
+    hip: [95, 138],
+    torso: -153,
+    armA: { angles: [70, 22] },
+    armB: { angles: [68, 20] },
+    legA: { angles: [125, 65] },
+    legB: { angles: [123, 63] },
+    footA: 90,
+    footB: 90,
+  },
+  active: [],
+  dumbbells: "together",
+  props: [{ kind: "mat", x1: 30, x2: 175 }],
+};
+
 export const EXERCISE_FIGURES: Record<string, FigureConfig> = {
+  "single-leg-glute-bridge": singleLegBridge,
+  "single-leg-calf-raise": singleLegCalf,
+  "single-leg-romanian-deadlift": singleLegRdl,
+  "one-arm-floor-press": floorPress,
+  "weighted-russian-twist": russianTwist,
+  "push-up": {
+    view: "side",
+    start: pushUp(true),
+    peak: pushUp(false),
+    active: ["armA", "armB"],
+    props: [{ kind: "mat", x1: 12, x2: 180 }],
+  },
+  "side-plank": {
+    view: "front",
+    start: sidePlank(0),
+    peak: sidePlank(1.5), // breathing
+    active: ["armA"],
+    props: [{ kind: "mat", x1: 10, x2: 150 }],
+  },
+  "one-arm-shoulder-press": {
+    view: "front",
+    start: standFront({ armA: { angles: [96, 178] }, armB: { angles: [8, 6] } }),
+    peak: standFront({ armA: { angles: [160, 172] }, armB: { angles: [8, 6] } }),
+    active: ["armA"],
+    dumbbells: "armA",
+    top: -16,
+  },
+  "one-arm-bicep-curl": {
+    view: "side",
+    start: stand({ armA: { angles: [4, 4] }, armB: { angles: [0, 0] } }),
+    peak: stand({ armA: { angles: [6, 152] }, armB: { angles: [2, 4] } }),
+    active: ["armA"],
+    dumbbells: "armA",
+  },
   "bodyweight-squat": squat,
   "goblet-squat": goblet,
   "sumo-squat": sumo(false),
@@ -371,7 +505,7 @@ export const EXERCISE_FIGURES: Record<string, FigureConfig> = {
     start: stand({ armA: { angles: [2, 2] }, armB: { angles: [-2, -2] } }),
     peak: stand({ hip: [82, 86], torso: 112, armA: { angles: [0, 0] }, armB: { angles: [-2, -2] } }),
     active: ["legA", "legB"],
-    dumbbells: "both",
+    dumbbells: "together", // ONE dumbbell, held with both hands
   },
   "bent-over-row": row(false),
   "one-arm-dumbbell-row": row(true),

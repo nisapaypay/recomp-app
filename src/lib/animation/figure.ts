@@ -50,6 +50,7 @@ export type FigureConfig = {
   peak: Pose;
   /** Limbs that do the work: for unilateral exercises only these get the red focus muscles. */
   active: LimbName[];
+  /** both = one in each hand · together = one dumbbell held by both hands · armA = one dumbbell in the working (A) hand. */
   dumbbells?: "both" | "together" | "armA";
   props?: Prop[];
   /** Arm circles: hands circle around the arm line, once per rep. */
@@ -425,6 +426,8 @@ export function figurePrimitives(
     if (config.dumbbells === "both") {
       dumbbell(s.handA, s.elbowA);
       dumbbell(s.handB, s.elbowB);
+    } else if (config.dumbbells === "armA") {
+      dumbbell(s.handA, s.elbowA);
     }
   } else {
     leg("legB", s.hipB, s.kneeB, s.ankleB, s.toeB, true);
@@ -457,6 +460,11 @@ export function viewBoxFor(config: FigureConfig): string {
   return `0 ${top} ${VIEWBOX.width} ${VIEWBOX.height - top}`;
 }
 
-export function isMirrored(movement: Pick<Movement, "side">): boolean {
-  return movement.side === "right";
+/**
+ * Unilateral exercises show the side being worked. Limb A is the "left" limb.
+ * Side view (figure faces right): the right side mirrors the figure.
+ * Front view (figure faces you): its left arm is on YOUR right, so the left side mirrors it.
+ */
+export function isMirrored(movement: Pick<Movement, "side">, view: "side" | "front" = "side"): boolean {
+  return view === "front" ? movement.side === "left" : movement.side === "right";
 }

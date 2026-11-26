@@ -13,7 +13,7 @@ import { getExerciseLibrary } from "@/server/program/queries";
 
 export const metadata: Metadata = { title: "Exercise library" };
 
-const CATEGORY_ORDER: ExerciseCategory[] = ["lower_body", "upper_body", "core", "full_body", "mobility"];
+const CATEGORY_ORDER: ExerciseCategory[] = ["lower_body", "upper_body", "core", "pilates", "mobility", "full_body"];
 
 export default function ExerciseLibraryPage() {
   return (

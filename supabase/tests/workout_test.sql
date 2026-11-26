@@ -37,8 +37,8 @@ declare
 begin
   -- Refusals (no active session yet) --------------------------------------
   begin
-    perform public.start_workout_session(p, date '2026-11-18');           -- Wednesday: future
-    raise exception 'WORKOUT TEST FAILED: started a future workout';
+    perform public.start_workout_session(p, date '2026-11-20');           -- Friday: future, Wednesday still open
+    raise exception 'WORKOUT TEST FAILED: started a workout beyond the next one';
   exception when raise_exception then
     if sqlerrm <> 'not_yet_scheduled' then raise; end if;
   end;
@@ -49,7 +49,7 @@ begin
     if sqlerrm <> 'not_a_workout_day' then raise; end if;
   end;
   begin
-    perform public.start_workout_session(p, date '2026-11-12');           -- Thursday recovery
+    perform public.start_workout_session(p, date '2026-11-14');           -- Saturday: aerobic / senam, not a workout session
     raise exception 'WORKOUT TEST FAILED: started a recovery day';
   exception when raise_exception then
     if sqlerrm <> 'not_a_workout_day' then raise; end if;
@@ -71,7 +71,8 @@ begin
   end if;
   if not exists (select 1 from public.workout_exercises
                  where session_id = mon and order_index = 1 and exercise_id = 'goblet-squat'
-                   and prescribed_sets = 2 and prescribed_target = 12 and rest_seconds = 90) then
+                   and prescribed_sets = 3 and prescribed_target = 14 and rest_seconds = 90
+                   and tempo_eccentric_s = 4 and tempo_pause_s = 1 and tempo_concentric_s = 1) then
     raise exception 'WORKOUT TEST FAILED: week-2 Monday snapshot wrong';
   end if;
 
@@ -130,11 +131,11 @@ begin
   exception when unique_violation then null;
   end;
 
-  -- Older catch-up (last week's Friday) uses ITS week's prescription (plank 15–20 s → 15).
+  -- Older catch-up (last week's Friday) uses ITS week's prescription (week 1 plank 30–45 s → 30; week 2 would be 35).
   select out_session_id, out_created into fri, created from public.start_workout_session(p, date '2026-11-13');
   if not created then raise exception 'WORKOUT TEST FAILED: older catch-up not allowed'; end if;
   if not exists (select 1 from public.workout_exercises
-                 where session_id = fri and exercise_id = 'plank' and prescribed_target = 15) then
+                 where session_id = fri and exercise_id = 'plank' and prescribed_target = 30) then
     raise exception 'WORKOUT TEST FAILED: catch-up did not use the scheduled week prescription';
   end if;
 

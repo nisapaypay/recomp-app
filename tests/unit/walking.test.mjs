@@ -95,9 +95,9 @@ test("date: valid ISO, today or earlier — never the future", () => {
 
 test("program walks: 24 Tue/Sat walks with the spec targets", () => {
   assert.equal(WALKS.length, 24);
-  assert.deepEqual(WALKS[0], { date: "2026-11-10", week: 1, dayOfWeek: 2, label: "Tuesday Walking", targetMin: 20, targetMax: 20 });
+  assert.deepEqual(WALKS[0], { date: "2026-11-10", week: 1, dayOfWeek: 2, label: "Tuesday Walking", targetMin: 20, targetMax: 20, alternative: false });
   const w5 = WALKS.filter((w) => w.week === 5);
-  assert.deepEqual(w5.map((w) => [w.label, w.targetMin, w.targetMax]), [["Tuesday Walking", 25, 25], ["Saturday Walking", 30, 30]]);
+  assert.deepEqual(w5.map((w) => [w.label, w.targetMin, w.targetMax]), [["Tuesday Walking", 25, 25], ["Saturday Cardio", 30, 30]]);
   assert.deepEqual([WALKS[2].targetMin, WALKS[2].targetMax], [20, 25]); // week 2
 });
 
@@ -121,7 +121,7 @@ const base = { activityDate: "2026-11-19", hours: "", minutes: "30", distance: "
 test("validate: scheduled walk (Tuesday walk logged on Thursday) keeps its scheduled date", () => {
   const r = validateWalk(base, ctx);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.value, { activityDate: "2026-11-19", durationMinutes: 30, distanceKm: 2.5, steps: null, notes: null, scheduledDate: "2026-11-17" });
+  assert.deepEqual(r.value, { activityDate: "2026-11-19", durationMinutes: 30, distanceKm: 2.5, steps: null, notes: null, scheduledDate: "2026-11-17", intensity: null });
 });
 
 test("validate: additional walk has no scheduled date", () => {
@@ -155,16 +155,16 @@ test("target status: met at or above the minimum target", () => {
   assert.equal(targetStatus(31, 30), "met");
 });
 
-test("weekly completion counts scheduled walks only; additional walks never add", () => {
+test("weekly completion counts the Tuesday walk only; additional walks and the Saturday alternative never add", () => {
   const week2 = WALKS.filter((w) => w.week === 2);
   const logs = [
     { activityDate: "2026-11-19", scheduledDate: "2026-11-17", durationMinutes: 22, distanceKm: 2, steps: null },
     { activityDate: "2026-11-18", scheduledDate: null, durationMinutes: 40, distanceKm: 3, steps: 5000 },
     { activityDate: "2026-11-19", scheduledDate: null, durationMinutes: 40, distanceKm: 3, steps: null },
   ];
-  assert.deepEqual(weeklyWalkingCompletion(week2, logs), { planned: 2, completed: 1, targetMet: 1 });
+  assert.deepEqual(weeklyWalkingCompletion(week2, logs), { planned: 1, completed: 1, targetMet: 1 });
   const short = [{ ...logs[0], durationMinutes: 15 }];
-  assert.deepEqual(weeklyWalkingCompletion(week2, short), { planned: 2, completed: 1, targetMet: 0 });
+  assert.deepEqual(weeklyWalkingCompletion(week2, short), { planned: 1, completed: 1, targetMet: 0 });
 });
 
 test("totals: scheduled vs additional, steps only when recorded", () => {

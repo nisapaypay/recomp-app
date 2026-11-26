@@ -95,7 +95,7 @@ function MiniChart({ records, metric }: { records: MeasurementRecord[]; metric: 
 }
 
 function ReportPdf({ data, measurements, photos }: { data: ReportData; measurements: MeasurementRecord[]; photos: PdfPhoto[] | null }) {
-  const { kind, program, timing, completion, training, walking, body, timeline } = data;
+  const { kind, program, timing, completion, training, walking, cardio, body, timeline } = data;
   const pct = completion.total.planned > 0 ? Math.round((completion.total.completed / completion.total.planned) * 100) : 0;
   const title = kind === "final" ? "Recomp Nisa — 12 Week Progress Report" : "Recomp Nisa — 12 Week Progress Report (interim)";
   const comparisons = [4, 8, 12];
@@ -121,8 +121,9 @@ function ReportPdf({ data, measurements, photos }: { data: ReportData; measureme
           <Stat label="Activities completed" value={`${completion.total.completed} of ${completion.total.planned}`} sub={`${pct}% of planned`} />
           <Stat label="Due so far" value={`${completion.total.completed} of ${completion.total.plannedToDate}`} />
           <Stat label="Strength" value={`${completion.strength.completed} of ${completion.strength.planned}`} />
-          <Stat label="Program walks" value={`${completion.walking.completed} of ${completion.walking.planned}`} />
-          <Stat label="Recovery" value={completion.recoveryConfigured ? `${completion.recovery.completed} of ${completion.recovery.planned}` : "Not configured"} />
+          <Stat label="Mat Pilates" value={`${completion.pilates.completed} of ${completion.pilates.planned}`} sub="not strength" />
+          <Stat label="Program walks" value={`${completion.walking.completed} of ${completion.walking.planned}`} sub="Tuesday" />
+          <Stat label="Aerobic Saturdays" value={`${completion.aerobic.completed} of ${completion.aerobic.planned}`} />
           <Stat label="Planned activities" value={String(completion.total.planned)} />
         </View>
         <Text style={s.note}>Calendar progress and activity completion are reported separately.</Text>
@@ -205,6 +206,17 @@ function ReportPdf({ data, measurements, photos }: { data: ReportData; measureme
         {walking.perWeek.length > 0 ? (
           <Text style={s.note}>{t(`Program walks per week: ${walking.perWeek.map((w) => `W${w.week} ${w.programDone}/${w.programPlanned}`).join(" · ")}`)}</Text>
         ) : null}
+
+        <Text style={s.h2}>Aerobic, senam & weekly cardio</Text>
+        <View style={s.grid}>
+          <Stat label="Aerobic Saturdays" value={`${cardio.aerobic.saturdaysDone} of ${cardio.aerobic.saturdaysPlanned}`} sub={cardio.aerobic.saturdaysByWalking > 0 ? `${cardio.aerobic.saturdaysByWalking} by walking` : undefined} />
+          <Stat label="Aerobic / senam" value={`${cardio.aerobic.sessions} sessions`} sub={`${cardio.aerobic.senamBl} senam BL · ${cardio.aerobic.aerobic} aerobic`} />
+          <Stat label="Aerobic / senam time" value={formatDuration(cardio.aerobic.minutes)} />
+          <Stat label="Weeks reaching 150 min" value={`${cardio.weeksMeetingMinimum} of ${cardio.perWeek.length}`} sub="moderate-equivalent" />
+        </View>
+        <Text style={s.note}>
+          {t(`Logged minutes by talk test: moderate ${formatDuration(cardio.minutes.moderate)} · vigorous ${formatDuration(cardio.minutes.vigorous)} · light ${formatDuration(cardio.minutes.light)} · no intensity ${formatDuration(cardio.minutes.unrecorded)}. Vigorous counts double; light and unrecorded minutes do not count towards 150 minutes.`)}
+        </Text>
 
         <Text style={s.h2}>Weekly timeline</Text>
         <View style={s.table}>

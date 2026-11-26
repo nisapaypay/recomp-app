@@ -176,6 +176,22 @@ export function describeChange(a: {
 export const PAIN_NOTE =
   "You reported pain or unusual symptoms: nothing will be increased. Rest, and check with a health professional if it continues.";
 
+/**
+ * Mat Pilates is never adjusted automatically: it progresses through variation,
+ * control and duration (set by the program), not through "more reps". Feedback
+ * is still recorded; this is the message the user sees.
+ */
+export function pilatesFeedbackMessage(difficulty: Difficulty, painReported: boolean): string {
+  if (painReported) return PAIN_NOTE;
+  if (difficulty === "too_hard") {
+    return "Noted. Move more slowly, use the easier options in each exercise and rest when you need to. Pilates is about control, not effort.";
+  }
+  if (difficulty === "too_easy") {
+    return "Noted. Pilates grows through variation, tempo and longer holds across the weeks — focus on cleaner control and slower movement rather than more repetitions.";
+  }
+  return "Noted — this level suits you right now.";
+}
+
 export function decideAdjustment(input: { difficulty: Difficulty; painReported: boolean; exercises: ExerciseOutcome[] }): Decision {
   const { difficulty, painReported } = input;
   const exercises = input.exercises.filter(adjustable);

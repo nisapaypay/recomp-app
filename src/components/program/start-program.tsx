@@ -30,11 +30,11 @@ export async function StartProgram({ previousCompleted = false }: { previousComp
           </li>
           <li className="flex gap-3">
             <Dumbbell aria-hidden className="mt-0.5 size-5 shrink-0 text-accent-600" />
-            Strength on Monday, Wednesday and Friday — bodyweight in week 1, then 2 × 3 kg dumbbells.
+            Strength on Monday, Wednesday and Friday — weeks 1–3 use one 3 kg dumbbell and your bodyweight.
           </li>
           <li className="flex gap-3">
             <Footprints aria-hidden className="mt-0.5 size-5 shrink-0 text-accent-600" />
-            Walking on Tuesday and Saturday, recovery on Thursday, rest on Sunday.
+            Walking on Tuesday, Mat Pilates + mobility on Thursday, aerobic / senam BL on Saturday (walking is fine instead), rest on Sunday.
           </li>
         </ul>
       </div>

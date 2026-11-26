@@ -31,7 +31,7 @@ weight-loss targets.
 | Skeletal muscle | 20 kg |
 | Visceral fat | 4.5 |
 
-Equipment: two 3 kg dumbbells + bodyweight. No gym, no mat. Home/boarding room. Beginner, mostly
+Equipment: **weeks 1–3: ONE 3 kg dumbbell + bodyweight** (owner update; a second dumbbell is not assumed until confirmed). No gym, no mat. Home/boarding room. Beginner, mostly
 sedentary. Focus: abdomen, arms, thighs, glutes, overall strength.
 
 ---
@@ -73,7 +73,39 @@ Missed, Rest.
 
 ### 12-week program
 
-**Week 1 — Foundation (bodyweight)**
+### Single-dumbbell plan — weeks 1–3 (migration 15, 2026-11-19)
+Weekly schedule unchanged: Mon Lower · Tue Walking · Wed Upper+Core · Thu Recovery (not configured) ·
+Fri Full body+Core · Sat Walking · Sun Rest. Equipment: ONE 3 kg dumbbell or bodyweight. Rest 60–90 s. Three sets
+everywhere; reps are `target_min–target_max` (the workout starts at the minimum; adaptive feedback moves within the range).
+- **Mon**: Goblet Squat 12–15 (4-1-1) · Single-Leg Glute Bridge 12/leg (2-2-2) · Reverse Lunge 10–12/leg (3-1-1) ·
+  Single-Leg Romanian Deadlift 10–12/leg (3-1-1) · Single-Leg Calf Raise 15/leg (2-1-2)
+- **Wed**: One-Arm Shoulder Press 10–12/side (2-1-2) · One-Arm DB Row 12–15/side (2-1-2) · One-Arm Floor Press
+  10–12/side (3-1-1) · One-Arm Bicep Curl 12/side (2-1-2) · Overhead Triceps Extension 12–15 (3-1-2, one dumbbell, both
+  hands) · Dead Bug 10/side (controlled, library 2-1-2) · Side Plank 20–30 s/side
+- **Fri**: Goblet Squat 12 (4-1-1) · DB Romanian Deadlift 15 (3-1-1, one dumbbell, both hands) · Reverse Lunge 10/leg
+  (3-1-1) · One-Arm DB Row 12/side (2-1-2) · Push-up 8–12 (3-1-1; incline if too hard) · Weighted Russian Twist 12/side
+  (2-0-2 so reps auto-count) · Plank 30–45 s
+- **Progression by week** (phases *Adaptation & Technique → Increase Volume → Increase Difficulty*, shown in the app):
+  - Week 1: as above, technique first, 2–3 reps in reserve.
+  - Week 2: about +2 reps per set (+5 s on holds); NO automatic extra set — an extra set only comes from the user's
+    "Too easy" feedback (adaptive progression, max +1 set). If week 1 felt too hard, "Too hard" feedback lowers the
+    target and that persists, so volume is never forced up.
+  - Week 3: same sets and reps as week 2; difficulty comes from tempo: 4 s lowering on squat (already 4 s on Mon/Fri),
+    lunge and Romanian deadlift, a 2 s pause at the bottom of squat / lunge / floor press / push-up and at the top of
+    bridge, calf raise, curl, press and row. Up to 4 sets through "Too easy" feedback. No automatic progression if form slips.
+- **Walking days (Tue/Sat)**: follow the YouTube video `https://www.youtube.com/watch?v=m3v3PN5bvZo` (card with
+  thumbnail + title from YouTube oEmbed, open-in-YouTube button; shown on the day page, /walking, and as a button on the
+  dashboard Today card). Video length is **Unknown** (not in public metadata, never assumed). Walking targets
+  (20–25 min) and tracking are unchanged.
+- **Retired from the program** (kept in the library/database for history, no longer listed): Bodyweight Squat, Glute
+  Bridge, Calf Raise, Wall Push Up, Arm Circles, Bird Dog, Prone W Raise, Standing Knee Raise.
+- **Open decision**: equipment for week 4 onwards (weeks 4–12 still describe the earlier two-dumbbell plan).
+
+> **Superseded for weeks 1–3 by migration 15 (see "Single-dumbbell plan" below).** The original
+> Week 1 / Weeks 2–4 lists that follow remain only as the record of the earlier plan; **week 4 and
+> weeks 5–12 are still this earlier (two-dumbbell) plan until equipment is reviewed after week 3.**
+
+**Week 1 — Foundation (bodyweight)** *(superseded)*
 - Mon: Bodyweight Squat 2×12 (3-1-1) · Glute Bridge 2×15 (2-1-2) · Reverse Lunge 2×10/leg (2-1-2) ·
   Donkey Kick 2×12/leg (2-1-2) · Calf Raise 2×15 (1-1-2)
 - Wed: Wall Push Up 2×12 · Arm Circles 2×15 each direction · Bird Dog 2×10/side · Dead Bug 2×10/side ·
@@ -82,7 +114,7 @@ Missed, Rest.
   Standing Knee Raise 2×15/leg · Plank 2×15–20 s
 - Walking Tue 20 min, Sat 20 min · Thu recovery/gentle stretching · Sun rest
 
-**Weeks 2–4 — Beginner Strength (introduce 2×3 kg dumbbells)**
+**Weeks 2–4 — Beginner Strength (introduce 2×3 kg dumbbells)** *(weeks 2–3 superseded; week 4 still current)*
 - Mon: Goblet Squat 2×12 · DB Glute Bridge 2×15 · DB Reverse Lunge 2×10/leg · Donkey Kick 2×15/leg ·
   DB Calf Raise 2×15
 - Wed: Shoulder Press 2×10 · One-Arm DB Row 2×12/side · Bicep Curl 2×12 · Lateral Raise 2×10 ·
@@ -734,7 +766,7 @@ Open decisions (defaults in use):
   until the owner approves a routine: Thursday shows status `not_configured`, is never Late /
   Missed, isn't counted as planned or completed, gets no reminder. Totals are now **60 planned
   activities** (36 strength + 24 walking) instead of 72; the 12 recovery days are tracked apart.
-  Proposed routine + implementation plan are in the Phase 9 report (needs approval → migration 14).
+  Proposed routine + implementation plan are in the Phase 9 report (needs approval → migration 15).
 - **12-week report** `/progress/report` (+ `src/lib/report/report.ts`, `src/server/report/queries.ts`):
   program summary (calendar progress separate from activity completion), body composition first vs
   latest (never-measured metrics omitted, one value → "needs a 2nd value", recomposition context,
@@ -771,7 +803,7 @@ Open decisions (defaults in use):
   exercise without a figure falls back to the static illustration. Engine/reducer untouched.
 
 ## 8. Outstanding tasks
-1. Approve (or change) the recovery routine → migration 14 + `RECOVERY_CONFIGURED = true`.
+1. Approve (or change) the recovery routine → migration 15 + `RECOVERY_CONFIGURED = true`.
 2. Deployment steps in `docs/DEPLOYMENT.md` (commit/push, Vercel project + env vars, Supabase URLs).
 3. Verify production with the owner's account. Still open: original exercise illustrations (placeholders), recovery routine content
 (Thursday sessions can't be started yet — `start_workout_session` only allows strength days).

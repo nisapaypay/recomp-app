@@ -44,7 +44,7 @@ async function Report() {
     );
   }
   const [measurements, photos] = await Promise.all([getMeasurements(), getPhotos()]);
-  const { kind, program, timing, completion, training, walking, body, timeline } = data;
+  const { kind, program, timing, completion, training, walking, cardio, body, timeline } = data;
   const pct = completion.total.planned > 0 ? Math.round((completion.total.completed / completion.total.planned) * 100) : 0;
 
   return (
@@ -72,9 +72,10 @@ async function Report() {
             <Stat label="Activities completed" value={`${completion.total.completed} of ${completion.total.planned}`} sub={`${pct}% of all planned`} />
             <Stat label="Due so far" value={`${completion.total.completed} of ${completion.total.plannedToDate}`} sub="planned up to today" />
             <Stat label="Strength sessions" value={`${completion.strength.completed} of ${completion.strength.planned}`} />
-            <Stat label="Program walks" value={`${completion.walking.completed} of ${completion.walking.planned}`} />
-            <Stat label="Recovery" value={completion.recoveryConfigured ? `${completion.recovery.completed} of ${completion.recovery.planned}` : "Not configured"} sub={completion.recoveryConfigured ? undefined : "not counted"} />
-            <Stat label="Planned activities" value={String(completion.total.planned)} sub={completion.recoveryConfigured ? "strength + walking + recovery" : "36 strength + 24 walking"} />
+            <Stat label="Mat Pilates" value={`${completion.pilates.completed} of ${completion.pilates.planned}`} sub="not counted as strength" />
+            <Stat label="Program walks" value={`${completion.walking.completed} of ${completion.walking.planned}`} sub="Tuesday" />
+            <Stat label="Aerobic Saturdays" value={`${completion.aerobic.completed} of ${completion.aerobic.planned}`} sub="senam / aerobic, or a walk" />
+            <Stat label="Planned activities" value={String(completion.total.planned)} sub="36 strength + 12 Pilates + 12 walking + 12 aerobic" />
           </dl>
           <p className="mt-4 text-caption text-ink-muted">
             Calendar progress and activity completion are separate: reaching week 12 doesn&apos;t mean every activity was done.
@@ -180,7 +181,7 @@ async function Report() {
         </div>
       </PageSection>
 
-      <PageSection title="Walking" description="Every logged walk counted once; extra walks never add to program-walk completion.">
+      <PageSection title="Walking" description="Every logged walk counted once; extra walks and the Saturday alternative never add to the Tuesday program-walk completion.">
         <Card padding="lg">
           {walking.sessions === 0 ? (
             <p className="text-sm text-ink-muted">No walks logged yet.</p>
@@ -199,6 +200,38 @@ async function Report() {
                 <li key={w.week} className="rounded-control bg-surface-muted px-3 py-2 text-caption">
                   <span className="block font-semibold text-ink">Week {w.week}</span>
                   <span className="text-ink-muted">{w.programDone}/{w.programPlanned} program · {formatKm(w.km)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </Card>
+      </PageSection>
+
+      <PageSection
+        title="Aerobic, senam & weekly cardio"
+        description="Real logged minutes by talk-test intensity. Vigorous minutes count double; light and unrecorded minutes don't count towards the 150-minute target."
+      >
+        <Card padding="lg">
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Stat
+              label="Aerobic Saturdays"
+              value={`${cardio.aerobic.saturdaysDone} of ${cardio.aerobic.saturdaysPlanned}`}
+              sub={cardio.aerobic.saturdaysByWalking > 0 ? `${cardio.aerobic.saturdaysByWalking} done by walking` : "senam / aerobic, or a walk"}
+            />
+            <Stat label="Aerobic / senam sessions" value={String(cardio.aerobic.sessions)} sub={`${cardio.aerobic.senamBl} senam BL · ${cardio.aerobic.aerobic} aerobic · ${cardio.aerobic.extra} extra`} />
+            <Stat label="Aerobic / senam time" value={formatDuration(cardio.aerobic.minutes)} sub={cardio.aerobic.lowImpact > 0 ? `${cardio.aerobic.lowImpact} low-impact` : undefined} />
+            <Stat label="Weeks reaching 150 min" value={`${cardio.weeksMeetingMinimum} of ${cardio.perWeek.length}`} sub="moderate-equivalent, from logged minutes" />
+            <Stat label="Moderate" value={formatDuration(cardio.minutes.moderate)} />
+            <Stat label="Vigorous" value={formatDuration(cardio.minutes.vigorous)} />
+            <Stat label="Light" value={formatDuration(cardio.minutes.light)} />
+            <Stat label="No intensity recorded" value={formatDuration(cardio.minutes.unrecorded)} sub="walking and aerobic, not counted" />
+          </dl>
+          {cardio.perWeek.length > 0 ? (
+            <ul className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+              {cardio.perWeek.map((w) => (
+                <li key={w.week} className="rounded-control bg-surface-muted px-3 py-2 text-caption">
+                  <span className="block font-semibold text-ink">Week {w.week}</span>
+                  <span className="text-ink-muted">{w.equivalentMinutes} / 150 min equivalent</span>
                 </li>
               ))}
             </ul>

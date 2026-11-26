@@ -40,10 +40,11 @@ export function estimateExerciseSeconds(input: EstimateInput): number {
   return input.sets * perSet + Math.max(input.sets - 1, 0) * input.restSeconds;
 }
 
-export function estimateWorkoutSeconds(exercises: EstimateInput[]): number {
+/** `transitionSeconds`: rest between exercises (60 s for strength, shorter for Mat Pilates). */
+export function estimateWorkoutSeconds(exercises: EstimateInput[], transitionSeconds: number = TRANSITION_REST_SECONDS): number {
   if (exercises.length === 0) return 0;
   const work = exercises.reduce((sum, e) => sum + estimateExerciseSeconds(e), 0);
-  return PREPARATION_SECONDS + work + (exercises.length - 1) * TRANSITION_REST_SECONDS;
+  return PREPARATION_SECONDS + work + (exercises.length - 1) * transitionSeconds;
 }
 
 /** Rounded up to whole minutes for display. */

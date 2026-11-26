@@ -515,3 +515,48 @@ test("refresh during a transition rest restores the next exercise and the time l
   assert.equal(done.state.exerciseIndex, 1);
   assert.equal(recorded(done.effects).length, 0); // transition creates no set
 });
+
+// ---------------------------------------------------------------------------
+// Single-dumbbell program: timed hold done per side (Side Plank)
+// ---------------------------------------------------------------------------
+const sidePlank = { order: 1, name: "Side Plank", measureType: "seconds", sideMode: "per_side", sets: 2, target: 20, tempo: null, tempoStart: "eccentric", restSeconds: 60 };
+
+test("side plank: left hold, straight to the right hold (no rest), recorded once per side, rest only after both", () => {
+  const r = run(createInitialState([sidePlank]), [
+    [{ type: "begin" }, T0],
+    [{ type: "skip_prepare" }, T0],
+    [{ type: "tick" }, T0 + 10_000],
+  ]);
+  assert.equal(r.state.phase, "work");
+  assert.equal(r.state.side, "left");
+  assert.equal(recorded(r.effects).length, 0);
+
+  // Left hold ends at 20 s → recorded as the LEFT side; the right hold starts immediately.
+  const left = run(r.state, [[{ type: "tick" }, T0 + 20_500]]);
+  assert.deepEqual(recorded(left.effects).map((x) => [x.side, x.setNumber, x.achieved, x.status]), [["left", 1, 20, "completed"]]);
+  assert.equal(left.state.phase, "work");
+  assert.equal(left.state.side, "right");
+  assert.equal(left.state.setNumber, 1);
+  // Progress counts set × side: one of the two units of set 1 is done, the set itself is not finished.
+  assert.equal(workoutProgress(left.state).done, 1);
+  assert.equal(left.state.setNumber, 1);
+
+  // Right hold ends at 40 s → recorded as the RIGHT side of set 1; only now the rest starts.
+  const right = run(left.state, [[{ type: "tick" }, T0 + 41_000]]);
+  assert.deepEqual(recorded(right.effects).map((x) => [x.side, x.setNumber, x.achieved]), [["right", 1, 20]]);
+  assert.equal(right.state.phase, "rest");
+  assert.equal(right.state.setNumber, 2);
+  assert.equal(restKind(right.state), "between_sets");
+  assert.equal(workoutProgress(right.state).done, 2);
+});
+
+test("side plank: ending the left hold early records the seconds held and still moves on to the right side", () => {
+  const r = run(createInitialState([sidePlank]), [
+    [{ type: "begin" }, T0],
+    [{ type: "skip_prepare" }, T0],
+    [{ type: "finish_side" }, T0 + 12_000],
+  ]);
+  assert.deepEqual(recorded(r.effects).map((x) => [x.side, x.achieved, x.status]), [["left", 12, "partial"]]);
+  assert.equal(r.state.side, "right");
+  assert.equal(r.state.phase, "work");
+});

@@ -3,12 +3,15 @@
  *
  * - Manual logs (Apple Watch or any device): date, duration, distance; steps
  *   and notes optional. No GPS, no Apple Health.
- * - A log either counts for ONE scheduled program walk (Tuesday / Saturday,
- *   `scheduledDate`) or is an additional walk (`scheduledDate = null`).
- *   The schedule never shifts: a Tuesday walk done on Thursday still counts
- *   for Tuesday. A scheduled walk can be logged from the Monday of its program
- *   week onwards (catch-up allowed), never for a future date.
- * - Mirrored in the database (migration 11: unique scheduled walk, trigger).
+ * - A log either counts for ONE scheduled day (`scheduledDate`) or is an
+ *   additional walk (`scheduledDate = null`). The scheduled days are Tuesday
+ *   (the program walk) and Saturday (the cardio day: a walk is an allowed
+ *   ALTERNATIVE to aerobic / senam, `alternative = true`). The schedule never
+ *   shifts: a Tuesday walk done on Thursday still counts for Tuesday. A
+ *   scheduled day can be logged from the Monday of its program week onwards
+ *   (catch-up allowed), never for a future date.
+ * - Optional perceived intensity by the talk test (light / moderate / vigorous).
+ * - Mirrored in the database (migration 11 + 16: unique scheduled day, trigger).
  *
  * Imports use .ts extensions so the module runs under plain Node in tests.
  */
@@ -123,12 +126,14 @@ export type ScheduledWalk = {
   date: IsoDate;
   week: number;
   dayOfWeek: 2 | 6;
-  label: "Tuesday Walking" | "Saturday Walking";
+  label: "Tuesday Walking" | "Saturday Cardio";
   targetMin: number;
   targetMax: number;
+  /** Saturday: walking stands in for aerobic / senam. It is not a planned WALK, so it never adds to walking completion. */
+  alternative: boolean;
 };
 
-/** Every program walk (24) with its target, from the program_days rows. */
+/** Every scheduled cardio day (12 Tuesday walks + 12 Saturdays) with its session target, from the program_days rows. */
 export function scheduledWalks(programStart: IsoDate, targets: WalkingTarget[]): ScheduledWalk[] {
   return targets
     .filter((t) => t.dayOfWeek === 2 || t.dayOfWeek === 6)
@@ -136,9 +141,10 @@ export function scheduledWalks(programStart: IsoDate, targets: WalkingTarget[]):
       date: addDays(programStart, (t.week - 1) * 7 + (t.dayOfWeek - 1)),
       week: t.week,
       dayOfWeek: t.dayOfWeek as 2 | 6,
-      label: t.dayOfWeek === 2 ? ("Tuesday Walking" as const) : ("Saturday Walking" as const),
+      label: t.dayOfWeek === 2 ? ("Tuesday Walking" as const) : ("Saturday Cardio" as const),
       targetMin: t.minMinutes,
       targetMax: t.maxMinutes,
+      alternative: t.dayOfWeek === 6,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -184,6 +190,9 @@ export function formatTarget(min: number, max: number): string {
 // Full validation (form + server)
 // ---------------------------------------------------------------------------
 
+export const WALK_INTENSITIES = ["light", "moderate", "vigorous"] as const;
+export type WalkIntensity = (typeof WALK_INTENSITIES)[number];
+
 export type WalkInput = {
   activityDate: string;
   hours: string;
@@ -191,6 +200,8 @@ export type WalkInput = {
   distance: string;
   steps: string;
   notes: string;
+  /** Talk-test level, or "" = not recorded. */
+  intensity?: string;
   /** ISO date of the scheduled walk, or "" for an additional walk. */
   scheduledDate: string;
 };
@@ -202,9 +213,10 @@ export type WalkValue = {
   steps: number | null;
   notes: string | null;
   scheduledDate: IsoDate | null;
+  intensity: WalkIntensity | null;
 };
 
-export type WalkErrors = Partial<Record<"activityDate" | "duration" | "distance" | "steps" | "notes" | "scheduledDate", string>>;
+export type WalkErrors = Partial<Record<"activityDate" | "duration" | "distance" | "steps" | "notes" | "scheduledDate" | "intensity", string>>;
 
 export function validateWalk(
   input: WalkInput,
@@ -221,6 +233,10 @@ export function validateWalk(
   if (!distance.ok) errors.distance = distance.error;
   if (!steps.ok) errors.steps = steps.error;
   if (notes.length > MAX_NOTES) errors.notes = "Notes are too long (max 1000 characters).";
+  const intensityRaw = (input.intensity ?? "").trim();
+  if (intensityRaw !== "" && !(WALK_INTENSITIES as readonly string[]).includes(intensityRaw)) {
+    errors.intensity = "Choose light, moderate or vigorous.";
+  }
 
   let scheduledDate: IsoDate | null = null;
   if (input.scheduledDate !== "") {
@@ -248,6 +264,7 @@ export function validateWalk(
       steps: steps.value,
       notes: notes === "" ? null : notes,
       scheduledDate,
+      intensity: intensityRaw === "" ? null : (intensityRaw as WalkIntensity),
     },
   };
 }
@@ -262,6 +279,8 @@ export type WalkRecord = {
   durationMinutes: number;
   distanceKm: number | null;
   steps: number | null;
+  /** Talk-test level when recorded. */
+  intensity?: WalkIntensity | null;
 };
 
 export function walkingTotals(walks: WalkRecord[]) {
@@ -278,13 +297,15 @@ export function walkingTotals(walks: WalkRecord[]) {
 }
 
 /**
- * Completion of the program walks in one week: a scheduled walk is completed
- * when a log counts for it; additional walks never add to it.
+ * Completion of the program WALKS in one week (Tuesday): a scheduled walk is
+ * completed when a log counts for it; additional walks never add to it, and a
+ * Saturday walk (the cardio alternative) belongs to the Saturday cardio day, not here.
  */
 export function weeklyWalkingCompletion(weekWalks: ScheduledWalk[], logs: WalkRecord[]) {
   const byDate = new Map(logs.filter((l) => l.scheduledDate !== null).map((l) => [l.scheduledDate as IsoDate, l]));
   let completed = 0;
   let targetMet = 0;
+  weekWalks = weekWalks.filter((w) => !w.alternative);
   for (const w of weekWalks) {
     const log = byDate.get(w.date);
     if (!log) continue;

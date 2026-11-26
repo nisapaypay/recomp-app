@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyChanges, reportKind, trainingSummary, walkingReport, weeklyTimeline } from "../../src/lib/report/report.ts";
+import { bodyChanges, cardioReport, reportKind, trainingSummary, walkingReport, weeklyTimeline } from "../../src/lib/report/report.ts";
 import { scheduledWalks } from "../../src/lib/walking/walking.ts";
 
 const START = "2026-11-09";
@@ -70,8 +70,9 @@ test("walking: every walk once, weighted pace/speed, weekly program-walk consist
   assert.equal(r.paceSecondsPerKm, 750); // (30+20) min / 4 km = 12:30 (walk without distance excluded)
   assert.equal(r.speedKmh, 4.8);
   assert.deepEqual(r.perWeek, [
-    { week: 1, programDone: 2, programPlanned: 2, km: 4 },
-    { week: 2, programDone: 0, programPlanned: 2, km: 0 },
+    // Program WALKS are the Tuesdays only: the Saturday walk (catch-up above) is the alternative to aerobic.
+    { week: 1, programDone: 1, programPlanned: 1, km: 4 },
+    { week: 2, programDone: 0, programPlanned: 1, km: 0 },
   ]);
   assert.equal(walkingReport({ walks: [], programWalks: PROGRAM_WALKS, programStart: START, weeksReached: 0 }).paceSecondsPerKm, null);
 });
@@ -103,4 +104,28 @@ test("navigation: Report and Progress are never highlighted together", async () 
   assert.equal(isNavItemActive("/progress/report", "/progress"), false);
   assert.equal(isNavItemActive("/progress/measurements", "/progress"), true);
   assert.equal(isNavItemActive("/dashboard", "/progress"), false);
+});
+
+test("cardio report: minutes by talk-test intensity, weeks reaching 150 moderate-equivalent, Saturdays by walking", () => {
+  const walks = [
+    { activityDate: "2026-11-10", scheduledDate: "2026-11-10", durationMinutes: 30, distanceKm: 2.5, intensity: "moderate" },
+    { activityDate: "2026-11-12", scheduledDate: null, durationMinutes: 20, distanceKm: 1.5, intensity: null },
+    { activityDate: "2026-11-14", scheduledDate: "2026-11-14", durationMinutes: 25, distanceKm: 2, intensity: "light" },
+  ];
+  const aerobic = [
+    { activityDate: "2026-11-14", scheduledDate: "2026-11-14", category: "senam_bl", durationMinutes: 60, intensity: "vigorous", lowImpact: false },
+    { activityDate: "2026-11-18", scheduledDate: null, category: "aerobic", durationMinutes: 20, intensity: "moderate", lowImpact: true },
+  ];
+  const r = cardioReport({ programStart: START, weeksReached: 2, walks, aerobic, saturdaysDone: 1, saturdaysPlanned: 12, saturdaysByWalking: 0 });
+  assert.deepEqual(r.minutes, { total: 155, light: 25, moderate: 50, vigorous: 60, unrecorded: 20 });
+  assert.deepEqual([r.aerobic.sessions, r.aerobic.extra, r.aerobic.minutes, r.aerobic.senamBl, r.aerobic.aerobic, r.aerobic.lowImpact], [2, 1, 80, 1, 1, 1]);
+  // Week 1: moderate 30 + vigorous 60×2 = 150 → meets the minimum; week 2: moderate 20 → no.
+  assert.deepEqual(r.perWeek, [
+    { week: 1, totalMinutes: 135, equivalentMinutes: 150, meetsMinimum: true },
+    { week: 2, totalMinutes: 20, equivalentMinutes: 20, meetsMinimum: false },
+  ]);
+  assert.equal(r.weeksMeetingMinimum, 1);
+  // Nothing logged → nothing counted.
+  const none = cardioReport({ programStart: START, weeksReached: 0, walks: [], aerobic: [], saturdaysDone: 0, saturdaysPlanned: 12, saturdaysByWalking: 0 });
+  assert.deepEqual([none.minutes.total, none.perWeek.length, none.weeksMeetingMinimum], [0, 0, 0]);
 });

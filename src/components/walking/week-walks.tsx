@@ -31,6 +31,7 @@ export function WeekWalks({ walks, logs, today }: { walks: ScheduledWalk[]; logs
                 <span className="block font-medium text-ink">
                   {w.label} · {formatDate(w.date, "medium")}
                 </span>
+                {w.alternative ? <span className="block text-caption text-ink-muted">Optional: walking can replace aerobic / senam</span> : null}
                 <span className="block text-ink-muted">
                   Target {formatTarget(w.targetMin, w.targetMax)}
                   {log

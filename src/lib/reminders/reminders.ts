@@ -25,11 +25,13 @@ export type ReminderSettings = {
   timezone: string;
 };
 
+export type ReminderActivityKind = "strength" | "pilates" | "walking" | "aerobic" | "recovery";
+
 export type ReminderInputs = {
   /** Today's program activity (fixed calendar), or null without an active program / rest day. */
   activity: {
     date: IsoDate;
-    kind: "strength" | "walking" | "recovery";
+    kind: ReminderActivityKind;
     label: string;
     status: "today" | "completed";
     href: string;
@@ -83,9 +85,11 @@ export function timeToMinutes(value: string): number {
   return h * 60 + m;
 }
 
-const WORKOUT_TEXT: Record<"strength" | "walking" | "recovery", (label: string) => string> = {
+const WORKOUT_TEXT: Record<ReminderActivityKind, (label: string) => string> = {
   strength: (l) => `${l} is on today's plan. Open Recomp Nisa to start when you're ready.`,
+  pilates: (l) => `${l} is on today's plan: about 25–35 minutes, no equipment. Keep it smooth and controlled.`,
   walking: (l) => `${l}: today's walk is waiting. Log it after your walk.`,
+  aerobic: () => "Saturday cardio: senam BL or aerobic, or a walk instead. Moderate is enough — you can talk, but your breathing is faster.",
   recovery: () => "Recovery day — keep it light with gentle movement and stretching.",
 };
 

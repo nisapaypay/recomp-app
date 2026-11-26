@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { nextCheckIn } from "@/lib/measurements/measurements";
 import { isStrengthDay } from "@/lib/program/schedule";
+import type { ReminderActivityKind } from "@/lib/reminders/reminders";
 import type { ReminderInputs, ReminderSettings } from "@/lib/reminders/reminders";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireUser } from "@/server/auth";
@@ -11,6 +12,11 @@ import { getProgramOverview, getWeekView } from "@/server/program/view";
 import { getProgressContext } from "@/server/progress/queries";
 
 const hhmm = (t: unknown, fallback: string) => (typeof t === "string" && /^\d{2}:\d{2}/.test(t) ? t.slice(0, 5) : fallback);
+
+function reminderKind(activity: string): ReminderActivityKind {
+  if (isStrengthDay(activity as never)) return "strength";
+  return activity === "pilates" || activity === "walking" || activity === "aerobic" ? activity : "recovery";
+}
 
 /** The user's reminder preferences (one row per user, RLS own). */
 export const getReminderSettings = cache(async (): Promise<ReminderSettings> => {
@@ -45,10 +51,15 @@ export const getReminderInputs = cache(async (): Promise<ReminderInputs> => {
     if (today && today.activity !== "rest" && today.status !== "not_configured") {
       activity = {
         date: today.date,
-        kind: isStrengthDay(today.activity) ? "strength" : today.activity === "walking" ? "walking" : "recovery",
+        kind: reminderKind(today.activity),
         label: today.activityLabel,
         status: today.status === "completed" ? "completed" : "today",
-        href: today.activity === "walking" ? `/walking?walk=${today.date}#log` : `/workout/day/${today.date}`,
+        href:
+          today.activity === "walking"
+            ? `/walking?walk=${today.date}#log`
+            : today.activity === "aerobic"
+              ? `/aerobic?day=${today.date}#log`
+              : `/workout/day/${today.date}`,
       };
     }
   }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bed, ChevronRight, Dumbbell, Footprints, Leaf, type LucideIcon } from "lucide-react";
+import { Bed, ChevronRight, Dumbbell, Flower2, Footprints, HeartPulse, Leaf, type LucideIcon } from "lucide-react";
 import { StatusBadge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/program/format";
 import { estimateLabel } from "@/lib/program/labels";
@@ -14,6 +14,8 @@ export const ACTIVITY_ICON: Record<ActivityType, LucideIcon> = {
   full_body_core: Dumbbell,
   walking: Footprints,
   recovery: Leaf,
+  pilates: Flower2,
+  aerobic: HeartPulse,
   rest: Bed,
 };
 
@@ -61,7 +63,8 @@ function dayMeta(day: DayView): string | null {
   }
   if (day.walkingTargetMinutes) {
     const { min, max } = day.walkingTargetMinutes;
-    return min === max ? `${min} min walk` : `${min}–${max} min walk`;
+    const range = min === max ? `${min}` : `${min}–${max}`;
+    return day.activity === "aerobic" ? `${range} min · senam / aerobic video` : `${range} min · follow YouTube video`;
   }
   return null;
 }

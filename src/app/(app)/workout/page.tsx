@@ -87,7 +87,7 @@ async function WorkoutContent({ searchParams }: { searchParams: PageProps<"/work
       </div>
 
       <PageSection title="Training phases">
-        <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {TRAINING_PHASES.map((p, index) => {
             const active = overview.timing.state === "in_progress" && overview.timing.phase.id === p.id;
             return (
@@ -97,6 +97,7 @@ async function WorkoutContent({ searchParams }: { searchParams: PageProps<"/work
                     Phase {index + 1} · {p.firstWeek === p.lastWeek ? `Week ${p.firstWeek}` : `Weeks ${p.firstWeek}–${p.lastWeek}`}
                   </p>
                   <p className="mt-1 text-heading">{p.name}</p>
+                  <p className="mt-1.5 text-sm text-ink-soft">{p.guidance}</p>
                   {active ? <Badge tone="accent" className="mt-2">Current</Badge> : null}
                 </Card>
               </li>

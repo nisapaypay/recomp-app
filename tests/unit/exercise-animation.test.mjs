@@ -220,7 +220,9 @@ test("reduced motion: one position per tempo phase, no in-between frames", () =>
 });
 
 test("every library exercise has its own figure with valid geometry", () => {
-  const ids = ["bodyweight-squat", "glute-bridge", "reverse-lunge", "donkey-kick", "calf-raise", "wall-push-up", "arm-circles", "bird-dog", "dead-bug", "prone-w-raise", "sumo-squat", "side-lying-leg-raise", "standing-knee-raise", "plank", "goblet-squat", "dumbbell-glute-bridge", "dumbbell-reverse-lunge", "dumbbell-calf-raise", "shoulder-press", "one-arm-dumbbell-row", "bicep-curl", "lateral-raise", "overhead-triceps-extension", "dumbbell-romanian-deadlift", "bent-over-row", "dumbbell-sumo-squat"];
+  const ids = ["bodyweight-squat", "glute-bridge", "reverse-lunge", "donkey-kick", "calf-raise", "wall-push-up", "arm-circles", "bird-dog", "dead-bug", "prone-w-raise", "sumo-squat", "side-lying-leg-raise", "standing-knee-raise", "plank", "goblet-squat", "dumbbell-glute-bridge", "dumbbell-reverse-lunge", "dumbbell-calf-raise", "shoulder-press", "one-arm-dumbbell-row", "bicep-curl", "lateral-raise", "overhead-triceps-extension", "dumbbell-romanian-deadlift", "bent-over-row", "dumbbell-sumo-squat",
+    // single-dumbbell program (weeks 1–3)
+    "single-leg-glute-bridge", "single-leg-romanian-deadlift", "single-leg-calf-raise", "one-arm-shoulder-press", "one-arm-floor-press", "one-arm-bicep-curl", "side-plank", "push-up", "weighted-russian-twist"];
   assert.equal(Object.keys(EXERCISE_FIGURES).length, ids.length);
   for (const id of ids) {
     const cfg = figureFor(id);
@@ -238,7 +240,7 @@ test("every library exercise has its own figure with valid geometry", () => {
     // Start and peak differ (no static "generic" figure), except the plank's breathing which is subtle.
     const a = skeletonAt(cfg, { amount: 0, cycle: 0, side: null });
     const b = skeletonAt(cfg, { amount: 1, cycle: 0.5, side: null });
-    const moved = Object.keys(a).some((k) => Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > (id === "plank" ? 0.5 : 5));
+    const moved = Object.keys(a).some((k) => Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > (id === "plank" || id === "side-plank" ? 0.5 : 5));
     assert.ok(moved, `${id} should move`);
   }
   assert.equal(figureFor("unknown-exercise"), null);
@@ -291,4 +293,25 @@ test("focus muscles are painted red, only on the working side for unilateral exe
   assert.equal(red("bicep-curl", ["biceps"]).length, 2);
   // Unknown muscle names draw nothing.
   assert.equal(red("plank", ["spleen"]).length, 0);
+});
+
+test("front-view figures mirror on the LEFT side (the figure faces you), side views on the RIGHT", () => {
+  assert.equal(isMirrored({ side: "left" }, "front"), true);
+  assert.equal(isMirrored({ side: "right" }, "front"), false);
+  assert.equal(isMirrored({ side: "left" }, "side"), false);
+  assert.equal(isMirrored({ side: "right" }, "side"), true);
+  assert.equal(isMirrored({ side: null }, "front"), false);
+  assert.equal(isMirrored({ side: "forward" }, "front"), false);
+});
+
+test("single-dumbbell figures: only the working limb carries the red focus muscles / dumbbell", () => {
+  const prims = (id, muscles) => figurePrimitives(figureFor(id), { amount: 0.5, cycle: 0, side: "left" }, { muscles });
+  // One-arm curl: biceps on ONE arm only, and exactly one dumbbell (two plates).
+  assert.equal(prims("one-arm-bicep-curl", ["biceps"]).filter((p) => p.fill === PALETTE.muscle).length, 1);
+  assert.equal(prims("one-arm-bicep-curl", []).filter((p) => p.fill === PALETTE.plate).length, 2);
+  // Single-leg calf raise: calves on the standing leg only.
+  assert.equal(prims("single-leg-calf-raise", ["calves"]).filter((p) => p.fill === PALETTE.muscle).length, 1);
+  // Romanian deadlift with ONE dumbbell held in both hands: one dumbbell (two plates), not two.
+  const rdl = figurePrimitives(figureFor("dumbbell-romanian-deadlift"), { amount: 0.5, cycle: 0, side: null }, {});
+  assert.equal(rdl.filter((p) => p.fill === PALETTE.plate).length, 2);
 });

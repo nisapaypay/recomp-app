@@ -21,6 +21,11 @@ const CONCENTRIC_FIRST = new Set([
   "bent-over-row",
   "bicep-curl",
   "lateral-raise",
+  // single-dumbbell program (the floor press, push-up and single-leg RDL start by lowering)
+  "single-leg-glute-bridge",
+  "single-leg-calf-raise",
+  "one-arm-shoulder-press",
+  "one-arm-bicep-curl",
 ]);
 
 export function tempoStartFor(exerciseId: string): TempoStart {

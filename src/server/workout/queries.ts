@@ -6,7 +6,7 @@ import type { SetRow } from "@/lib/engine/results";
 import { tempoStartFor } from "@/lib/engine/tempo-start";
 import type { EngineExercise } from "@/lib/engine/workout-engine";
 import type { IsoDate } from "@/lib/program/calendar";
-import type { ActivityType } from "@/lib/program/schedule";
+import { PILATES_TRANSITION_SECONDS, type ActivityType } from "@/lib/program/schedule";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireUser } from "@/server/auth";
 
@@ -226,8 +226,10 @@ export const getSessionHistory = cache(async (limit = 100): Promise<SessionInfo[
   return (data as Row[]).map(mapSession);
 });
 
-export function toEngineExercises(exercises: SessionExercise[]): EngineExercise[] {
+/** Mat Pilates keeps a short, continuous flow: 15 s between exercises instead of strength's 60 s. */
+export function toEngineExercises(exercises: SessionExercise[], activity?: ActivityType): EngineExercise[] {
   return exercises.map((e) => ({
+    ...(activity === "pilates" ? { transitionSeconds: PILATES_TRANSITION_SECONDS } : {}),
     order: e.order,
     name: e.name,
     measureType: e.measureType,

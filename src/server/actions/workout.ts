@@ -8,7 +8,7 @@ import { isIsoDate } from "@/lib/program/calendar";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireUser } from "@/server/auth";
 import type { CheckpointRow } from "@/lib/engine/checkpoint";
-import { decideAdjustment, type Difficulty, type ExerciseOutcome } from "@/lib/progression/adaptive";
+import { decideAdjustment, pilatesFeedbackMessage, type Difficulty, type ExerciseOutcome } from "@/lib/progression/adaptive";
 
 /**
  * Workout session mutations. Every action re-checks the signed-in user and
@@ -51,7 +51,7 @@ const START_ERRORS: Record<string, string> = {
   program_not_active: "You don't have an active program.",
   outside_program: "Today is outside your 12-week program.",
   not_a_workout_day: "That day isn't a strength workout day.",
-  not_yet_scheduled: "This workout isn't scheduled yet. It can be started on its day.",
+  not_yet_scheduled: "Finish your earlier workout first. Only the next scheduled workout can be started early.",
   already_completed: "This workout has already been completed.",
   invalid_date: "Invalid workout date.",
 };
@@ -487,7 +487,11 @@ export async function submitFeedback(_prev: FeedbackState, formData: FormData): 
       };
     });
 
-  const decision = decideAdjustment({ difficulty, painReported, exercises: outcomes });
+  // Mat Pilates is recorded but never adjusted automatically (no "more reps" rule for it).
+  const decision =
+    session.activity_type === "pilates"
+      ? { adjustment: null, message: pilatesFeedbackMessage(difficulty, painReported) }
+      : decideAdjustment({ difficulty, painReported, exercises: outcomes });
   const a = decision.adjustment;
   const { error } = await supabase.rpc("save_workout_feedback", {
     p_session_id: sessionId,

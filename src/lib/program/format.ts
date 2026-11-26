@@ -73,9 +73,10 @@ export const CATEGORY_LABEL: Record<ExerciseCategory, string> = {
   core: "Core",
   full_body: "Full body",
   mobility: "Mobility",
+  pilates: "Mat Pilates",
 };
 
-export const EQUIPMENT_LABEL = { bodyweight: "Bodyweight", dumbbells: "2 × 3 kg dumbbells" } as const;
+export const EQUIPMENT_LABEL = { bodyweight: "Bodyweight", dumbbells: "Dumbbell · 3 kg" } as const;
 
 /** "glute_medius" → "Glute medius" */
 export function humanize(token: string): string {

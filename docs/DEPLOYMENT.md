@@ -9,7 +9,7 @@ publishable key with the signed-in user's session, and Row Level Security protec
 |---|---|
 | All local checks pass | `pnpm typecheck && pnpm lint && pnpm build && pnpm test` |
 | No secrets in the repo | `.env.local` is git-ignored (`.env*` with `!.env.example`); `git ls-files \| grep .env` shows only `.env.example` |
-| Supabase migrations 1–13 applied | SQL Editor, in order (see `docs/DATABASE.md` §1). `pnpm check:env` detects 9 and 10 |
+| Supabase migrations 1–15 applied (15 = single-dumbbell weeks 1–3; run it in the SQL Editor — the app code needs it) | SQL Editor, in order (see `docs/DATABASE.md` §1). `pnpm check:env` detects 9 and 10 |
 | SQL tests pass on Supabase | `supabase/tests/*.sql` in SQL Editor — each ends with `ALL … PASSED (changes rolled back)` |
 
 ## 2. Code on GitHub

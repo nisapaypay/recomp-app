@@ -42,7 +42,7 @@ async function SessionContent({ params }: { params: PageProps<"/workout/session/
       scheduledDate={session.scheduledDate}
       today={today}
       exercises={bundle.exercises}
-      engineExercises={toEngineExercises(bundle.exercises)}
+      engineExercises={toEngineExercises(bundle.exercises, bundle.session.activityType)}
       checkpoint={bundle.checkpoint}
       sound={sound}
     />

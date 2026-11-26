@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, Footprints } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { INTENSITY_INFO } from "@/lib/aerobic/aerobic";
 import { formatDate } from "@/lib/program/format";
 import {
   formatDuration,
@@ -48,6 +49,7 @@ export function WalkList({ walks, scheduled }: { walks: Walk[]; scheduled: Sched
                   {pace ? ` · ${pace}` : ""}
                   {speed ? ` · ${speed}` : ""}
                   {w.steps !== null ? ` · ${w.steps.toLocaleString("en-US")} steps` : ""}
+                  {w.intensity ? ` · ${INTENSITY_INFO[w.intensity].label.toLowerCase()}` : ""}
                 </p>
                 {w.scheduledDate && late ? (
                   <p className="text-caption text-ink-muted">Scheduled {formatDate(w.scheduledDate, "medium")} · catch-up</p>

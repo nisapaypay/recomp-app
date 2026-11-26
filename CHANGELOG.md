@@ -2,6 +2,28 @@
 
 All meaningful implementation changes to RECOMP. Newest first.
 
+## 2026-11-23 — Weeks 1–3: single 3 kg dumbbell program + walking video
+- **Migration 15** `20261119090000_single_dumbbell_program.sql`: new strength plan for weeks 1–3 (one dumbbell /
+  bodyweight; unilateral work, tempo, controlled lowering), 9 new exercises, week-by-week progression
+  (technique → +2 reps → slower tempo). Weeks 4–12 unchanged (equipment decided after week 3). Weekly schedule
+  was already correct and is unchanged. Updated in place so workout history and its links are preserved.
+- **Walking days** show the YouTube guide video (thumbnail, title via oEmbed, open button; length "Unknown").
+- **UI**: phase guidance per week (Adaptation & Technique / Increase Volume / Increase Difficulty), equipment label
+  "Dumbbell · 3 kg", library lists only exercises the program still uses, walking tiles say "follow YouTube video".
+- **Animation**: figures for the 9 new exercises, one-arm exercises show one dumbbell, front-view side exercises mirror
+  correctly, Romanian deadlift shows one dumbbell in both hands.
+- **Tests**: `single_dumbbell_test.sql`, history-survives-migration test, spec fixture rewritten for weeks 1–3, unit
+  tests for side plank (timed hold per side), walking guide and figures. Existing RLS / workout / adaptive SQL tests
+  updated to the new weeks 1–3 numbers.
+
+## 2026-11-11 — Start the next workout early (migration 14)
+- The next scheduled strength workout shows "Start Workout" before its day (e.g. Friday's on
+  Thursday); it is recorded for its scheduled date. A workout further ahead waits while an earlier
+  strength workout (today or later) is open. App rule: `openStrengthBefore()` in
+  `src/lib/program/start-rules.ts`; enforced by `start_workout_session` (migration 14).
+- Completion: an early-completed workout counts as due (completed never exceeds planned-to-date).
+- Tests: `supabase/tests/early_start_test.sql`; workout_test refusal moved to Friday; unit tests.
+
 ## 2026-11-18 — Tempo-synchronized exercise animation
 - Workout player stage: an animated SVG figure behind the countdown / rep number for all 26
   exercises (start + peak pose each; planted feet/hands use two-bone IK). The figure is a pure

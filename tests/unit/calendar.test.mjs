@@ -81,8 +81,10 @@ test("program timing: not started, in progress, finished", () => {
 test("phases follow the specification", () => {
   const names = Array.from({ length: 12 }, (_, i) => phaseForWeek(i + 1).name);
   assert.deepEqual(names, [
-    "Foundation",
-    "Beginner Strength", "Beginner Strength", "Beginner Strength",
+    "Adaptation & Technique",
+    "Increase Volume",
+    "Increase Difficulty",
+    "Beginner Strength",
     "Progressive Overload", "Progressive Overload", "Progressive Overload", "Progressive Overload",
     "Strengthening", "Strengthening", "Strengthening", "Strengthening",
   ]);

@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import type { IsoDate } from "@/lib/program/calendar";
-import { scheduledWalks, type ScheduledWalk, type WalkingTarget } from "@/lib/walking/walking";
+import { scheduledWalks, type ScheduledWalk, type WalkIntensity, type WalkingTarget } from "@/lib/walking/walking";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireUser } from "@/server/auth";
 import { getCurrentProgram, getToday } from "@/server/program/queries";
@@ -16,13 +16,15 @@ export type Walk = {
   durationMinutes: number;
   distanceKm: number | null;
   steps: number | null;
+  /** Talk-test level when recorded. */
+  intensity: WalkIntensity | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
 type Row = Record<string, unknown>;
-const COLUMNS = "id,activity_date,scheduled_date,duration_minutes,distance_km,steps,notes,created_at,updated_at";
+const COLUMNS = "id,activity_date,scheduled_date,duration_minutes,distance_km,steps,intensity,notes,created_at,updated_at";
 
 function map(r: Row): Walk {
   return {
@@ -32,20 +34,21 @@ function map(r: Row): Walk {
     durationMinutes: Number(r.duration_minutes),
     distanceKm: r.distance_km === null ? null : Number(r.distance_km),
     steps: (r.steps as number | null) ?? null,
+    intensity: (r.intensity as WalkIntensity | null) ?? null,
     notes: (r.notes as string | null) ?? null,
     createdAt: r.created_at as string,
     updatedAt: r.updated_at as string,
   };
 }
 
-/** Program walking targets (reference data: 24 Tue/Sat rows). */
+/** Cardio session targets (reference data: 12 Tuesday walks + 12 Saturdays, where walking is the alternative to aerobic). */
 export const getWalkingTargets = cache(async (): Promise<WalkingTarget[]> => {
   await requireUser();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("program_days")
     .select("week_number,day_of_week,walking_target_min_minutes,walking_target_max_minutes")
-    .eq("activity_type", "walking")
+    .in("activity_type", ["walking", "aerobic"])
     .order("week_number")
     .order("day_of_week");
   if (error) throw new Error(`Could not load walking targets: ${error.message}`);

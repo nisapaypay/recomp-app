@@ -70,11 +70,10 @@ export function ProgramSummary({ overview }: { overview: ProgramOverview }) {
             max={completion.total.planned}
           />
           <p className="mt-1.5 text-caption text-ink-muted">
-            Strength {completion.strength.completed}/{completion.strength.planned} · Walking{" "}
-            {completion.walking.completed}/{completion.walking.planned} · Recovery{" "}
-            {completion.recoveryConfigured
-              ? `${completion.recovery.completed}/${completion.recovery.planned}`
-              : "not configured (not counted)"}
+            Strength {completion.strength.completed}/{completion.strength.planned} · Mat Pilates{" "}
+            {completion.pilates.completed}/{completion.pilates.planned} · Walking{" "}
+            {completion.walking.completed}/{completion.walking.planned} · Aerobic{" "}
+            {completion.aerobic.completed}/{completion.aerobic.planned}
             {completion.total.plannedToDate > 0 ? ` · ${completion.total.plannedToDate} scheduled so far` : ""}.
             Days count once logged on their scheduled day.
           </p>

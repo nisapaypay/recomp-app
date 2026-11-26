@@ -11,7 +11,7 @@ export type UserProgram = {
   status: ProgramStatus;
 };
 
-export type ExerciseCategory = "lower_body" | "upper_body" | "core" | "full_body" | "mobility";
+export type ExerciseCategory = "lower_body" | "upper_body" | "core" | "full_body" | "mobility" | "pilates";
 export type MeasureType = "reps" | "seconds";
 export type SideMode = "none" | "per_side" | "per_direction";
 

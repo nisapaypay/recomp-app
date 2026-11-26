@@ -22,7 +22,9 @@ import {
   validateWalk,
   type ScheduledWalk,
   type WalkErrors,
+  type WalkIntensity,
 } from "@/lib/walking/walking";
+import { INTENSITY_INFO } from "@/lib/aerobic/aerobic";
 import { saveWalk, type WalkFormState } from "@/server/actions/walking";
 
 export type WalkFormInitial = {
@@ -32,6 +34,7 @@ export type WalkFormInitial = {
   durationMinutes: number;
   distanceKm: number | null;
   steps: number | null;
+  intensity?: WalkIntensity | null;
   notes: string | null;
 };
 
@@ -64,6 +67,7 @@ export function WalkForm({
   const [distance, setDistance] = useState(initial?.distanceKm != null ? String(initial.distanceKm) : "");
   const [steps, setSteps] = useState(initial?.steps != null ? String(initial.steps) : "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [intensity, setIntensity] = useState<string>(initial?.intensity ?? "");
   const [clientErrors, setClientErrors] = useState<WalkErrors>({});
 
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(activityDate) && activityDate <= today ? (activityDate as IsoDate) : today;
@@ -90,7 +94,7 @@ export function WalkForm({
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     const result = validateWalk(
-      { activityDate, hours, minutes, distance, steps, notes, scheduledDate: choice },
+      { activityDate, hours, minutes, distance, steps, notes, scheduledDate: choice, intensity },
       { today, walks, loggedDates: logged, editingScheduledDate: editing },
     );
     if (!result.ok) {
@@ -134,6 +138,7 @@ export function WalkForm({
           {options.map((w) => (
             <option key={w.date} value={w.date}>
               {w.label} · {formatDate(w.date, "medium")} · Week {w.week} · target {formatTarget(w.targetMin, w.targetMax)}
+              {w.alternative ? " · walking instead of aerobic" : ""}
               {w.date < validDate && w.date !== editing ? " (catch-up)" : ""}
             </option>
           ))}
@@ -141,7 +146,9 @@ export function WalkForm({
         </select>
         <p className="text-caption text-ink-muted">
           {chosen
-            ? `Counts for ${chosen.label.replace(" Walking", "")} ${formatDate(chosen.date, "long")}. The schedule doesn't shift.`
+            ? chosen.alternative
+              ? `Counts as your Saturday cardio on ${formatDate(chosen.date, "long")} (walking instead of aerobic). The schedule doesn't shift.`
+              : `Counts for ${chosen.label.replace(" Walking", "")} ${formatDate(chosen.date, "long")}. The schedule doesn't shift.`
             : walks.length === 0
               ? "Start your program to link walks to the Tuesday and Saturday targets."
               : "Recorded in your history and totals, but it doesn't count toward the program's walking target."}
@@ -232,6 +239,24 @@ export function WalkForm({
           }
         />
       </div>
+
+      <FieldShell id="intensity" label="How hard did it feel? (optional)" error={errors.intensity}>
+        <select
+          id="intensity"
+          name="intensity"
+          value={intensity}
+          onChange={(e) => setIntensity(e.target.value)}
+          className={cn(inputClasses, "appearance-none")}
+        >
+          <option value="">Not recorded</option>
+          {(Object.keys(INTENSITY_INFO) as WalkIntensity[]).map((k) => (
+            <option key={k} value={k}>
+              {INTENSITY_INFO[k].label} — {INTENSITY_INFO[k].talk}
+            </option>
+          ))}
+        </select>
+        <p className="text-caption text-ink-muted">Talk test. Only walks with an intensity count towards the weekly 150 minutes.</p>
+      </FieldShell>
 
       <FieldShell id="notes" label="Notes (optional)" error={errors.notes}>
         <textarea

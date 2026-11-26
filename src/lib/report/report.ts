@@ -11,6 +11,7 @@
 import { addDays, type IsoDate } from "../program/calendar.ts";
 import { METRICS, changeFor, type MeasurementRecord, type MetricChange, type MetricDef } from "../measurements/measurements.ts";
 import type { ScheduledWalk } from "../walking/walking.ts";
+import { GUIDELINE, cardioWeek, type CardioEntry, type Intensity } from "../aerobic/aerobic.ts";
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -154,7 +155,8 @@ export function walkingReport(args: { walks: ReportWalk[]; programWalks: Schedul
         const week = i + 1;
         const start = addDays(args.programStart as IsoDate, i * 7);
         const end = addDays(start, 6);
-        const planned = args.programWalks.filter((w) => w.week === week);
+        // The Tuesday walks only: Saturday's walk is the optional alternative to aerobic (it completes the cardio day).
+        const planned = args.programWalks.filter((w) => w.week === week && !w.alternative);
         return {
           week,
           programDone: planned.filter((w) => loggedScheduled.has(w.date)).length,
@@ -173,6 +175,83 @@ export function walkingReport(args: { walks: ReportWalk[]; programWalks: Schedul
     paceSecondsPerKm: distKm > 0 ? Math.round((distMinutes * 60) / distKm) : null,
     speedKmh: distMinutes > 0 ? Math.round((distKm / (distMinutes / 60)) * 10) / 10 : null,
     perWeek,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Mat Pilates + cardio (aerobic / senam, and walking as measured by intensity)
+// ---------------------------------------------------------------------------
+
+export type ReportAerobic = {
+  activityDate: IsoDate;
+  scheduledDate: IsoDate | null;
+  category: "senam_bl" | "aerobic";
+  durationMinutes: number;
+  intensity: Intensity;
+  lowImpact: boolean;
+};
+
+export type CardioReport = {
+  aerobic: {
+    sessions: number;
+    extra: number;
+    minutes: number;
+    senamBl: number;
+    aerobic: number;
+    lowImpact: number;
+    /** Program Saturdays completed (by an aerobic session OR a walk) / planned. */
+    saturdaysDone: number;
+    saturdaysPlanned: number;
+    /** Of those, Saturdays completed with a walk instead. */
+    saturdaysByWalking: number;
+  };
+  /** Minutes by talk-test level over walking + aerobic. Walking without an intensity is "unrecorded". */
+  minutes: { total: number; light: number; moderate: number; vigorous: number; unrecorded: number };
+  perWeek: { week: number; totalMinutes: number; equivalentMinutes: number; meetsMinimum: boolean }[];
+  weeksMeetingMinimum: number;
+};
+
+export function cardioReport(args: {
+  programStart: IsoDate | null;
+  weeksReached: number;
+  walks: (ReportWalk & { intensity: Intensity | null })[];
+  aerobic: ReportAerobic[];
+  saturdaysDone: number;
+  saturdaysPlanned: number;
+  saturdaysByWalking: number;
+}): CardioReport {
+  const entries: CardioEntry[] = [
+    ...args.walks.map((w) => ({ activityDate: w.activityDate, minutes: w.durationMinutes, intensity: w.intensity, source: "walking" as const })),
+    ...args.aerobic.map((a) => ({ activityDate: a.activityDate, minutes: a.durationMinutes, intensity: a.intensity, source: "aerobic" as const })),
+  ];
+  const sum = (pred: (e: CardioEntry) => boolean) => entries.filter(pred).reduce((n, e) => n + e.minutes, 0);
+  const perWeek = args.programStart
+    ? Array.from({ length: Math.min(12, Math.max(0, args.weeksReached)) }, (_, i) => {
+        const w = cardioWeek(entries, addDays(args.programStart as IsoDate, i * 7));
+        return { week: i + 1, totalMinutes: w.totalMinutes, equivalentMinutes: w.equivalentMinutes, meetsMinimum: w.equivalentMinutes >= GUIDELINE.aerobicMinutes };
+      })
+    : [];
+  return {
+    aerobic: {
+      sessions: args.aerobic.length,
+      extra: args.aerobic.filter((a) => a.scheduledDate === null).length,
+      minutes: args.aerobic.reduce((n, a) => n + a.durationMinutes, 0),
+      senamBl: args.aerobic.filter((a) => a.category === "senam_bl").length,
+      aerobic: args.aerobic.filter((a) => a.category === "aerobic").length,
+      lowImpact: args.aerobic.filter((a) => a.lowImpact).length,
+      saturdaysDone: args.saturdaysDone,
+      saturdaysPlanned: args.saturdaysPlanned,
+      saturdaysByWalking: args.saturdaysByWalking,
+    },
+    minutes: {
+      total: sum(() => true),
+      light: sum((e) => e.intensity === "light"),
+      moderate: sum((e) => e.intensity === "moderate"),
+      vigorous: sum((e) => e.intensity === "vigorous"),
+      unrecorded: sum((e) => e.intensity === null),
+    },
+    perWeek,
+    weeksMeetingMinimum: perWeek.filter((w) => w.meetsMinimum).length,
   };
 }
 
